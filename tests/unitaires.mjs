@@ -42,6 +42,7 @@ import { regrouperEmpreintes, regrouperAvecProfils } from "../js/voix/regroupeme
 import { fusionnerChronologie } from "../js/voix/chronologie.js";
 import { attribuerIntervenants } from "../js/voix/attribution.js";
 import { PisteAudio } from "../js/capture/piste-audio.js";
+import { nettoyerNomPiste } from "../js/capture/transcrire-multipiste.js";
 import {
   fusionnerIntervenants,
   compterOccurrences,
@@ -458,6 +459,12 @@ describe("PisteAudio (js/capture/piste-audio.js)", () => {
     assert.equal(extrait[1], 0.5);
     assert.equal(extrait[2], -0.5);
     assert.equal(extrait[3], -0.5);
+  });
+
+  it("nettoie les noms de pistes multipistes (Craig, OBS…)", () => {
+    assert.equal(nettoyerNomPiste("1-alice_123456.flac", 0), "Alice");
+    assert.equal(nettoyerNomPiste("02_maitre_du_jeu.ogg", 1), "Maitre du jeu");
+    assert.equal(nettoyerNomPiste("1234.wav", 2), "Joueur 3");
   });
 });
 

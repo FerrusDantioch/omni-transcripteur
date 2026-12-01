@@ -628,6 +628,24 @@ legend {
   font-weight: 600;
 }
 
+.liste-pistes {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.piste-item {
+  padding: 0.5rem 0;
+}
+
+.piste-item + .piste-item {
+  border-top: 1px solid var(--bordure);
+}
+
+.piste-item .champ-texte {
+  margin-bottom: 0;
+}
+
 /* ---------- Mode JDR : capture en direct ---------- */
 .zone-capture {
   margin-top: 1rem;

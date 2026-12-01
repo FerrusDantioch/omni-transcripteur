@@ -72,6 +72,7 @@ const FICHIERS_APPLICATION = [
   "./js/capture/processeur-capture.js",
   "./js/capture/session-capture.js",
   "./js/capture/transcrire-capture.js",
+  "./js/capture/transcrire-multipiste.js",
   "./js/outils/anti-veille.js",
   "./js/outils/edition-texte.js",
   "./js/outils/export-texte.js",

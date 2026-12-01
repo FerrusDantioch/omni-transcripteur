@@ -249,9 +249,39 @@
           <button type="button" class="bouton" id="bouton-jdr-importer">
             📁 Importer l'enregistrement d'une partie
           </button>
+          <button type="button" class="bouton" id="bouton-jdr-multipiste" aria-expanded="false" aria-controls="zone-multipiste">
+            🎛️ Importer plusieurs pistes (1 fichier par joueur)
+          </button>
+          <input
+            type="file"
+            id="champ-multipiste"
+            multiple
+            accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.oga,.opus,.webm,.aac,.flac,.mp4,.mov,.mkv,.m4v"
+            hidden
+          />
           <button type="button" class="bouton" id="bouton-jdr-capturer" aria-expanded="false" aria-controls="zone-capture">
             🔴 Capturer une session en direct (ordinateur)
           </button>
+        </div>
+
+        <div id="zone-multipiste" class="zone-capture" hidden>
+          <p class="petit">
+            Idéal avec le bot Discord <strong>Craig</strong>, OBS ou Audacity : chaque joueur a son propre
+            fichier synchronisé (2 à 8 pistes), ce qui évite toute confusion de voix.
+          </p>
+          <ul id="liste-multipiste" class="liste-pistes"></ul>
+          <p id="multipiste-message" class="message" role="status" hidden></p>
+          <div class="boutons boutons--ligne">
+            <button type="button" class="bouton bouton--petit bouton--principal" id="bouton-multipiste-lancer">
+              📝 Lancer la transcription multipiste
+            </button>
+            <button type="button" class="bouton bouton--petit" id="bouton-multipiste-choisir">
+              📁 Changer les fichiers
+            </button>
+            <button type="button" class="bouton bouton--petit bouton--discret" id="bouton-multipiste-annuler">
+              Annuler
+            </button>
+          </div>
         </div>
 
         <div id="zone-capture" class="zone-capture" hidden>

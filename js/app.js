@@ -39,6 +39,7 @@ import { creerCarteJdr } from "./interface/carte-jdr.js";
 import { creerCarteProfils } from "./interface/carte-profils.js";
 import { creerListeCaptures } from "./interface/liste-captures.js";
 import { transcrireCapture } from "./capture/transcrire-capture.js";
+import { transcrireMultipiste } from "./capture/transcrire-multipiste.js";
 import { mettreAJourCapture } from "./stockage/captures.js";
 import { texteEchecVoix } from "./interface/messages.js";
 import { diariserAudio } from "./voix/diariser-audio.js";
@@ -311,6 +312,7 @@ const carteJdr = creerCarteJdr({
     reglages = enregistrerReglages(modifications);
   },
   surImporter: importerPartie,
+  surMultipiste: traiterMultipiste,
   // Pendant une capture, l'application est « occupée » : écran gardé allumé,
   // pas de transcription en même temps (elle ralentirait Discord)
   surDebutCapture: () => commencerTravail(),
@@ -806,6 +808,96 @@ async function traiterCapture(fiche) {
   } finally {
     finirTravail();
     listeCaptures.rafraichir();
+  }
+}
+
+// ---------------------------------------------------------------
+// Transcription multipiste synchronisée (Mode JDR : 1 fichier par joueur)
+// ---------------------------------------------------------------
+async function traiterMultipiste(pistes) {
+  const reduire = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!["pret", "disponible", "chargement"].includes(etatModele)) {
+    carteTranscription.afficherInfo(
+      "Le modèle de reconnaissance vocale doit d'abord être téléchargé (carte tout en haut), " +
+        "puis relance la transcription multipiste."
+    );
+    document.getElementById("carte-modele").scrollIntoView({ behavior: reduire ? "auto" : "smooth" });
+    return;
+  }
+
+  commencerTravail();
+  demandeArret = false;
+  carteTranscription.afficherLecture();
+  document.getElementById("carte-transcription").scrollIntoView({ behavior: reduire ? "auto" : "smooth" });
+
+  const transcription = {
+    titre: `Partie multipiste du ${formaterDate(Date.now())}`,
+    creeLe: Date.now(),
+    duree: 0,
+    source: "multipiste",
+    langue: reglages.langue,
+    qualite: reglages.qualite,
+    phrases: [],
+    intervenants: pistes.map((p, i) => ({ nom: p.nom || `Joueur ${i + 1}` })),
+    interrompue: false,
+  };
+
+  try {
+    const chargement = attendreModelePret();
+    chargement.catch(() => {});
+    if (etatModele !== "pret") carteTranscription.afficherPreparation();
+    await chargement;
+    carteResultat.afficher(transcription, { enCours: true });
+
+    const resultat = await transcrireMultipiste(pistes, {
+      moteur,
+      langue: reglages.langue,
+      lexique: reglages.lexique,
+      decodageSoigne: reglages.decodageSoigne,
+      doitArreter: () => demandeArret,
+      surTexte: (phrases, intervenants) => {
+        transcription.phrases = phrases;
+        transcription.intervenants = intervenants;
+        carteResultat.afficher(transcription, { enCours: true });
+      },
+      surAvancement: (idxPiste, totalPistes, nomPiste, numero, total, resteEstime) =>
+        carteTranscription.majAvancement(
+          numero,
+          total,
+          resteEstime,
+          `Piste ${idxPiste + 1}/${totalPistes} (${nomPiste})…`
+        ),
+    });
+
+    transcription.phrases = resultat.phrases;
+    appliquerReglesCorrections(transcription.phrases);
+    transcription.intervenants = resultat.intervenants;
+    transcription.duree = resultat.duree;
+    transcription.interrompue = resultat.interrompue;
+
+    await sauvegarder(transcription);
+    carteResultat.afficher(transcription);
+    carteResultat.montrer();
+
+    if (transcription.phrases.length === 0) {
+      carteTranscription.afficherInfo("Aucune parole n'a été détectée sur les pistes importées.");
+    } else if (resultat.interrompue) {
+      carteTranscription.afficherInfo("Transcription arrêtée. Ce qui a déjà été transcrit est conservé dans l'historique.");
+    } else {
+      carteTranscription.afficherInfo(
+        `✓ Transcription multipiste terminée (${pistes.length} pistes) et enregistrée dans l'historique.`
+      );
+    }
+  } catch (erreur) {
+    console.error(erreur);
+    carteTranscription.afficherErreur(erreur.code ?? codeErreur(erreur));
+    if (transcription.phrases.length > 0) {
+      transcription.interrompue = true;
+      await sauvegarder(transcription);
+      carteResultat.afficher(transcription);
+    }
+  } finally {
+    finirTravail();
   }
 }
 

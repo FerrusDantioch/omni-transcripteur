@@ -168,7 +168,7 @@ export function normaliserTranscriptionImportee(brut) {
     titre: typeof brut.titre === "string" && brut.titre.trim() ? brut.titre.trim().slice(0, 120) : "Transcription importée",
     creeLe: Number.isFinite(brut.creeLe) ? brut.creeLe : Date.now(),
     duree: Number.isFinite(brut.duree) && brut.duree >= 0 ? brut.duree : 0,
-    source: ["micro", "fichier", "capture"].includes(brut.source) ? brut.source : "fichier",
+    source: ["micro", "fichier", "capture", "multipiste"].includes(brut.source) ? brut.source : "fichier",
     langue: typeof brut.langue === "string" && brut.langue.trim() ? brut.langue.trim() : "fr",
     qualite: typeof brut.qualite === "string" ? brut.qualite : "equilibre",
     phrases,

@@ -17,6 +17,7 @@ import {
 import { demanderConsentement } from "./fenetre-consentement.js";
 import { demanderConfirmation } from "./fenetres.js";
 import { formaterHorodatage, formaterTaille, formaterDate, formaterDuree } from "../outils/format.js";
+import { nettoyerNomPiste } from "../capture/transcrire-multipiste.js";
 import { texteErreur, afficherMessage, cacherMessage } from "./messages.js";
 
 const $ = (id) => document.getElementById(id);
@@ -46,11 +47,20 @@ const ETAPES = {
  * @param {object} options.reglages réglages actuels (nomJoueur, nombreAutres, sourceDiscord)
  * @param {(modifications:object) => void} options.surReglage
  * @param {() => void} options.surImporter      « Importer l'enregistrement d'une partie »
+ * @param {(pistes:Array<{fichier:File, nom:string}>) => void} [options.surMultipiste]
  * @param {() => void} options.surDebutCapture  une capture commence (l'appli est occupée)
  * @param {(fiche:object|null) => void} options.surFinCapture  la capture est terminée
  */
-export function creerCarteJdr({ reglages, surReglage, surImporter, surDebutCapture, surFinCapture }) {
+export function creerCarteJdr({ reglages, surReglage, surImporter, surMultipiste = null, surDebutCapture, surFinCapture }) {
   const boutonImporter = $("bouton-jdr-importer");
+  const boutonMultipiste = $("bouton-jdr-multipiste");
+  const champMultipiste = $("champ-multipiste");
+  const zoneMultipiste = $("zone-multipiste");
+  const listeMultipiste = $("liste-multipiste");
+  const messageMultipiste = $("multipiste-message");
+  const boutonMultipisteLancer = $("bouton-multipiste-lancer");
+  const boutonMultipisteChoisir = $("bouton-multipiste-choisir");
+  const boutonMultipisteAnnuler = $("bouton-multipiste-annuler");
   const boutonCapturer = $("bouton-jdr-capturer");
   const zoneCapture = $("zone-capture");
   const zoneIncompatible = $("capture-incompatible");
@@ -100,9 +110,118 @@ export function creerCarteJdr({ reglages, surReglage, surImporter, surDebutCaptu
     );
   }
 
-  // ----- Les deux choix du Mode JDR -----
+  // ----- Les choix du Mode JDR -----
   boutonImporter.addEventListener("click", () => surImporter());
   $("bouton-capture-importer").addEventListener("click", () => surImporter());
+
+  // ----- Import multipiste (1 fichier par joueur) -----
+  let pistesMultipiste = [];
+
+  function afficherPistesMultipiste() {
+    listeMultipiste.replaceChildren();
+    pistesMultipiste.forEach((p, idx) => {
+      const li = document.createElement("li");
+      li.className = "piste-item";
+
+      const label = document.createElement("label");
+      label.className = "etiquette";
+      const idChamp = `multipiste-nom-${idx}`;
+      label.htmlFor = idChamp;
+      label.textContent = `Piste ${idx + 1} · ${p.fichier.name} (${formaterTaille(p.fichier.size)})`;
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.id = idChamp;
+      input.className = "champ-texte";
+      input.maxLength = 40;
+      input.value = p.nom;
+      input.addEventListener("input", () => {
+        p.nom = input.value.replace(/\s+/g, " ").trim().slice(0, 40) || `Joueur ${idx + 1}`;
+      });
+
+      li.append(label, input);
+      listeMultipiste.append(li);
+    });
+  }
+
+  boutonMultipiste?.addEventListener("click", () => {
+    if (pistesMultipiste.length >= 2) {
+      const ouvrir = zoneMultipiste.hidden;
+      zoneMultipiste.hidden = !ouvrir;
+      boutonMultipiste.setAttribute("aria-expanded", String(ouvrir));
+    } else {
+      champMultipiste?.click();
+    }
+  });
+
+  boutonMultipisteChoisir?.addEventListener("click", () => champMultipiste?.click());
+
+  boutonMultipisteAnnuler?.addEventListener("click", () => {
+    pistesMultipiste = [];
+    listeMultipiste.replaceChildren();
+    cacherMessage(messageMultipiste);
+    zoneMultipiste.hidden = true;
+    boutonMultipiste?.setAttribute("aria-expanded", "false");
+  });
+
+  champMultipiste?.addEventListener("change", () => {
+    const fichiers = [...(champMultipiste.files || [])];
+    champMultipiste.value = "";
+    if (fichiers.length === 0) return;
+
+    cacherMessage(messageMultipiste);
+    if (fichiers.length === 1) {
+      zoneMultipiste.hidden = false;
+      boutonMultipiste?.setAttribute("aria-expanded", "true");
+      pistesMultipiste = [];
+      listeMultipiste.replaceChildren();
+      boutonMultipisteLancer.disabled = true;
+      afficherMessage(
+        messageMultipiste,
+        "Un seul fichier sélectionné : choisis au moins 2 pistes pour le mode multipiste, " +
+          "ou utilise « Importer l'enregistrement d'une partie ».",
+        "info"
+      );
+      return;
+    }
+
+    const retenus = fichiers.slice(0, 8);
+    if (fichiers.length > 8) {
+      afficherMessage(messageMultipiste, "Maximum 8 pistes à la fois : seules les 8 premières ont été retenues.", "info");
+    }
+    pistesMultipiste = retenus.map((fichier, idx) => ({
+      fichier,
+      nom: nettoyerNomPiste(fichier.name, idx),
+    }));
+    afficherPistesMultipiste();
+    boutonMultipisteLancer.disabled = false;
+    zoneMultipiste.hidden = false;
+    boutonMultipiste?.setAttribute("aria-expanded", "true");
+  });
+
+  boutonMultipisteLancer?.addEventListener("click", async () => {
+    if (pistesMultipiste.length < 2 || !surMultipiste) return;
+    const tailleTotale = pistesMultipiste.reduce((s, p) => s + (p.fichier.size || 0), 0);
+    const estMobile = navigator.userAgentData?.mobile === true || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+    const seuil = (estMobile ? 100 : 400) * 1_000_000;
+    if (tailleTotale > seuil) {
+      const ok = await demanderConfirmation({
+        titre: "Fichiers volumineux",
+        texte:
+          `Les pistes pèsent au total ${formaterTaille(tailleTotale)}. Chaque piste sera traitée l'une après l'autre, ` +
+          "mais les très longs fichiers consomment beaucoup de mémoire. Continuer quand même ?",
+        libelleConfirmer: "Continuer",
+      });
+      if (!ok) return;
+    }
+    const copie = pistesMultipiste.map((p, idx) => ({
+      fichier: p.fichier,
+      nom: p.nom.trim() || `Joueur ${idx + 1}`,
+    }));
+    zoneMultipiste.hidden = true;
+    boutonMultipiste?.setAttribute("aria-expanded", "false");
+    surMultipiste(copie);
+  });
 
   boutonCapturer.addEventListener("click", () => {
     const ouvrir = zoneCapture.hidden;
@@ -340,6 +459,9 @@ export function creerCarteJdr({ reglages, surReglage, surImporter, surDebutCaptu
     // Grise les boutons pendant une transcription
     activer(actif) {
       boutonImporter.disabled = !actif;
+      if (boutonMultipiste) boutonMultipiste.disabled = !actif;
+      if (boutonMultipisteLancer) boutonMultipisteLancer.disabled = !actif || pistesMultipiste.length < 2;
+      if (boutonMultipisteChoisir) boutonMultipisteChoisir.disabled = !actif;
       boutonDemarrer.disabled = !actif;
     },
   };
