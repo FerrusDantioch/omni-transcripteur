@@ -13,7 +13,12 @@
 const PHRASES_INVENTEES = [
   /amara\.org/i,
   /sous-titr(age|es|é).{0,40}(amara|radio-canada|st'? ?\d+|soustitreur)/i,
+  /^\s*sous-titr(age|es|é)\s+(par|réalisé|de)\b.{0,60}$/i,
+  /^\s*(soustitrage|sous-titrage)\s+st['’]?\s*\d+\s*$/i,
+  /^\s*merci d['’]avoir regardé(\s+(cette|la)\s+vidéo)?\s*[.!?…]*\s*$/i,
+  /^\s*(n['’]hésitez pas à\s+)?(vous\s+)?abonner(\s+à\s+(la|ma)\s+chaîne)?\s*[.!?…]*\s*$/i,
   /^\s*\[?(musique|music|applaudissements|rires)\]?\s*$/i,
+  /^\s*[.…,\-–—!?\s]+$/,
 ];
 
 /**

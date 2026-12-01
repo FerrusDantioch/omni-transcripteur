@@ -108,8 +108,9 @@
               <option value="standard">Standard (plus rapide sur téléphone)</option>
             </select>
             <p class="petit">
-              Plus fiable si tu indiques le nombre exact. Fonctionne mieux quand les personnes
-              ne parlent pas en même temps, sans bruit de fond. Ajoute environ 15 à 30 % de temps de calcul.
+              Plus fiable si tu indiques le nombre exact. L'enregistrement au micro passe
+              automatiquement en écoute « table / groupe » pour capter tout le monde autour de toi.
+              Ajoute environ 15 à 30 % de temps de calcul.
             </p>
             <details class="conseils">
               <summary>💡 Conseils pour un bon enregistrement</summary>
@@ -557,6 +558,17 @@
         <fieldset id="choix-vitesse">
           <legend>Vitesse de calcul (processeur)</legend>
           <!-- Rempli par js/interface/reglages.js -->
+        </fieldset>
+
+        <fieldset id="choix-decodage">
+          <legend>Précision de la reconnaissance vocale</legend>
+          <div class="choix">
+            <input type="checkbox" id="decodage-soigne" />
+            <label for="decodage-soigne">
+              <strong>Décodage soigné (recommandé en français sur ordinateur)</strong>
+              <span class="petit">Compare plusieurs pistes de mots pour faire moins d'erreurs sur les phrases rapides ou les noms propres (environ 30 à 50 % plus lent).</span>
+            </label>
+          </div>
         </fieldset>
 
         <h3>Stockage</h3>

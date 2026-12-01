@@ -29,7 +29,13 @@ import {
   regrouperEnPhrases,
   retirerBoucles,
 } from "../js/transcription/assemblage.js";
-import { decouperEnMorceaux, volumeMoyen, estSilencieux } from "../js/audio/decoupage.js";
+import { decouperEnMorceaux, decouperSelonTours, volumeMoyen, estSilencieux } from "../js/audio/decoupage.js";
+import {
+  filtrerPasseHaut,
+  normaliserVolume,
+  pretraiterAudio,
+  attenuerEchoCroise,
+} from "../js/audio/pretraitement.js";
 import { regrouperEmpreintes, regrouperAvecProfils } from "../js/voix/regroupement.js";
 import { fusionnerChronologie } from "../js/voix/chronologie.js";
 import { attribuerIntervenants } from "../js/voix/attribution.js";
@@ -142,6 +148,64 @@ describe("Découpage audio (js/audio/decoupage.js)", () => {
     assert.equal(morceaux[1].debutLecture, morceaux[0].fin - 1);
     assert.equal(morceaux[1].fin, 45);
   });
+
+  it("découpe un audio selon les tours de parole en séparant les changements de voix", () => {
+    const tours = [
+      { debut: 0.5, fin: 7.0, intervenant: 0 },
+      { debut: 7.6, fin: 15.0, intervenant: 1 },
+      { debut: 25.0, fin: 56.0, intervenant: 0 }, // très long tour > 26 s : sous-découpé
+    ];
+    const morceaux = decouperSelonTours(tours, 60);
+    assert.ok(morceaux.length >= 4, `attendu >= 4 morceaux, obtenu ${morceaux.length}`);
+    assert.ok(morceaux[0].fin < 7.6, "le premier bloc ne mord pas sur le second intervenant");
+    assert.ok(morceaux[1].debut >= 7.1, "le second bloc démarre autour du changement de voix");
+    for (const m of morceaux) {
+      assert.ok(m.fin - m.debutLecture <= 27, `morceau trop long : ${m.fin - m.debutLecture}`);
+    }
+  });
+});
+
+describe("Prétraitement audio (js/audio/pretraitement.js)", () => {
+  it("supprime un décalage grave continu avec le filtre passe-haut", () => {
+    const n = 3200;
+    const brut = new Float32Array(n).fill(0.5); // composante continue (0 Hz)
+    const filtre = filtrerPasseHaut(brut, 16000, 80);
+    assert.ok(Math.abs(filtre[n - 1]) < 0.05, `résidu trop fort : ${filtre[n - 1]}`);
+  });
+
+  it("remonte une voix faible sans saturer les pics ni amplifier le silence pur", () => {
+    const silence = new Float32Array(3200);
+    assert.equal(volumeMoyen(normaliserVolume(silence)), 0);
+
+    const voixFaible = new Float32Array(3200);
+    for (let i = 0; i < 3200; i++) voixFaible[i] = 0.01 * Math.sin(i * 0.15);
+    const norm = pretraiterAudio(voixFaible);
+    assert.ok(volumeMoyen(norm) > volumeMoyen(voixFaible) * 3, "la voix faible doit être amplifiée");
+
+    const fort = new Float32Array(3200);
+    for (let i = 0; i < 3200; i++) fort[i] = 0.95 * Math.sin(i * 0.15);
+    const limite = normaliserVolume(fort);
+    let picMax = 0;
+    for (const v of limite) picMax = Math.max(picMax, Math.abs(v));
+    assert.ok(picMax < 0.99, `pic non contenu : ${picMax}`);
+  });
+
+  it("atténue la repisse du casque sur la piste micro sans couper la vraie parole", () => {
+    const n = 1600; // 2 tranches de 50 ms
+    const micro = new Float32Array(n);
+    const autres = new Float32Array(n);
+    for (let i = 0; i < 800; i++) {
+      autres[i] = 0.25 * Math.sin(i * 0.1);
+      micro[i] = 0.006 * Math.sin(i * 0.1); // faible résidu pendant que les autres parlent
+    }
+    for (let i = 800; i < 1600; i++) {
+      autres[i] = 0.25 * Math.sin(i * 0.1);
+      micro[i] = 0.15 * Math.sin(i * 0.2); // le joueur parle vraiment en même temps
+    }
+    const nettoye = attenuerEchoCroise(micro, autres);
+    assert.ok(volumeMoyen(nettoye.subarray(0, 800)) < volumeMoyen(micro.subarray(0, 800)) * 0.35);
+    assert.ok(volumeMoyen(nettoye.subarray(800, 1600)) > volumeMoyen(micro.subarray(800, 1600)) * 0.85);
+  });
 });
 
 // ------------------------------------------------------------
@@ -162,7 +226,8 @@ describe("Assemblage du texte (js/transcription/assemblage.js)", () => {
       { debut: 0.5, fin: 3.0, texte: "le monde nous allons commencer." },
       { debut: 3.0, fin: 4.0, texte: "Sous-titrage Amara.org" }, // inventée
       { debut: 4.0, fin: 5.0, texte: "[Musique]" }, // inventée
-      { debut: 5.0, fin: 7.0, texte: "C'est parti !" },
+      { debut: 5.0, fin: 5.5, texte: "Merci d'avoir regardé cette vidéo !" }, // inventée FR
+      { debut: 5.5, fin: 7.0, texte: "C'est parti !" },
       { debut: 7.0, fin: 8.0, texte: "C'est parti !" }, // bégaiement identique
     ];
     const places = placerSegments(bruts, morceau, precedent);

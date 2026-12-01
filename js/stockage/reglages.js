@@ -47,6 +47,7 @@ export function lireReglages() {
     qualite: enregistres.qualite in QUALITES ? enregistres.qualite : QUALITE_PAR_DEFAUT,
     moteur: enregistres.moteur in MOTEURS ? enregistres.moteur : MOTEUR_PAR_DEFAUT,
     vitesse: enregistres.vitesse in VITESSES ? enregistres.vitesse : VITESSE_PAR_DEFAUT,
+    decodageSoigne: enregistres.decodageSoigne === true,
     // Reconnaissance des intervenants : désactivée par défaut, nombre de voix automatique
     intervenants: enregistres.intervenants === true,
     nombreVoix: ["auto", "2", "3", "4", "5", "6", "7", "8"].includes(enregistres.nombreVoix)

@@ -22,13 +22,16 @@ export class Enregistreur {
     return Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   }
 
-  // Demande l'accès au micro puis démarre l'enregistrement
-  async demarrer() {
+  // Demande l'accès au micro puis démarre l'enregistrement.
+  // En mode « groupe » (table JDR / réunion), on désactive l'annulation d'écho
+  // et le réducteur de bruit agressif du téléphone pour ne pas étouffer les
+  // joueurs un peu éloignés ni déformer le timbre de leur voix.
+  async demarrer({ modeGroupe = false } = {}) {
     this.flux = await navigator.mediaDevices.getUserMedia({
       audio: {
-        echoCancellation: true,  // limite l'écho
-        noiseSuppression: true,  // réduit les bruits de fond
-        autoGainControl: true,   // ajuste le volume automatiquement
+        echoCancellation: !modeGroupe,
+        noiseSuppression: !modeGroupe,
+        autoGainControl: true,
       },
     });
     this.morceaux = [];

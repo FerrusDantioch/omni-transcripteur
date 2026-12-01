@@ -48,6 +48,14 @@ export function creerReglages({ reglages, surChangement, surChangementTheme, sur
     (valeur) => surChangement({ vitesse: valeur })
   );
 
+  const caseDecodageSoigne = $("decodage-soigne");
+  if (caseDecodageSoigne) {
+    caseDecodageSoigne.checked = Boolean(reglages.decodageSoigne);
+    caseDecodageSoigne.addEventListener("change", () =>
+      surChangement({ decodageSoigne: caseDecodageSoigne.checked }, { rechargerModele: false })
+    );
+  }
+
   $("bouton-supprimer-modeles").addEventListener("click", async () => {
     const ok = await demanderConfirmation({
       titre: "Supprimer les modèles téléchargés ?",
@@ -87,7 +95,7 @@ export function creerReglages({ reglages, surChangement, surChangementTheme, sur
     // Grise les choix du modèle pendant un traitement (le thème reste toujours modifiable)
     activer(actif) {
       for (const champ of document.querySelectorAll(
-        "#choix-qualite input, #choix-moteur input, #choix-vitesse input, #bouton-supprimer-modeles"
+        "#choix-qualite input, #choix-moteur input, #choix-vitesse input, #decodage-soigne, #bouton-supprimer-modeles"
       )) {
         champ.disabled = !actif;
       }

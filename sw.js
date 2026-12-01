@@ -39,6 +39,7 @@ const FICHIERS_APPLICATION = [
   "./js/audio/decoder-audio.js",
   "./js/audio/decoupage.js",
   "./js/audio/enregistreur.js",
+  "./js/audio/pretraitement.js",
   "./js/transcription/assemblage.js",
   "./js/transcription/client-moteur.js",
   "./js/transcription/erreurs.js",

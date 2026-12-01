@@ -122,11 +122,21 @@ export class MoteurTranscription {
    * Transcrit un morceau d'audio.
    * @param {Float32Array} audio échantillons à 16 kHz (30 s maximum)
    * @param {string} langue code de langue, ex. « fr »
+   * @param {{prompt?: string, decodageSoigne?: boolean}} [options]
    * @returns {Promise<{segments: Array<{debut:number|null, fin:number|null, texte:string}>}>}
    */
-  transcrire(audio, langue) {
+  transcrire(audio, langue, options = {}) {
     // Le 3e argument « transfère » l'audio au worker au lieu de le copier
     // (plus rapide et économise la mémoire)
-    return this.demander("transcrire", { audio, langue }, [audio.buffer]);
+    return this.demander(
+      "transcrire",
+      {
+        audio,
+        langue,
+        prompt: options.prompt || "",
+        decodageSoigne: Boolean(options.decodageSoigne),
+      },
+      [audio.buffer]
+    );
   }
 }

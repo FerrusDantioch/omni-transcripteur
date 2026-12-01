@@ -17,6 +17,7 @@ import { regrouperEnPhrases } from "./transcription/assemblage.js";
 import { codeErreur } from "./transcription/erreurs.js";
 import { effacerTousLesTelechargements } from "./transcription/telechargement-reprise.js";
 import { decoderAudio } from "./audio/decoder-audio.js";
+import { pretraiterAudio } from "./audio/pretraitement.js";
 import { Enregistreur, extensionPourMime } from "./audio/enregistreur.js";
 import { garderEcranAllume, laisserEcranSEteindre } from "./outils/anti-veille.js";
 import { formaterDate, formaterDuree, formaterTaille, nomDeFichier } from "./outils/format.js";
@@ -320,8 +321,9 @@ const interfaceReglages = creerReglages({
     reglages = enregistrerReglages({ theme });
     window.appliquerThemeApp?.(theme);
   },
-  surChangement: (modifications) => {
+  surChangement: (modifications, { rechargerModele = true } = {}) => {
     reglages = enregistrerReglages(modifications);
+    if (!rechargerModele) return;
     // Changer de moteur ou de vitesse demande un worker neuf
     // (le nombre de cœurs ne peut être choisi qu'au démarrage du moteur)
     if ("moteur" in modifications || "vitesse" in modifications) moteur.arreter();
@@ -352,7 +354,7 @@ async function demarrerEnregistrement() {
     return;
   }
   try {
-    await enregistreur.demarrer();
+    await enregistreur.demarrer({ modeGroupe: zoneIntervenants.actif });
   } catch (erreur) {
     console.error(erreur);
     carteTranscription.afficherErreur(codeErreur(erreur));
@@ -461,9 +463,37 @@ async function traiterAudio(fichierAudio, { titre, source }) {
     };
     carteResultat.afficher(transcription, { enCours: true });
 
+    // 1) Reconnaissance des intervenants AVANT Whisper (si activée) :
+    //    permet de découper les morceaux sur les changements de voix et d'éviter
+    //    de mélanger plusieurs personnes dans le même bloc.
+    let resultatDiar = null;
+    let infoVoix = null;
+    if (zoneIntervenants.actif) {
+      try {
+        resultatDiar = await diariserAudio(audio, {
+          moteur,
+          nombreVoix: zoneIntervenants.nombreVoix,
+          modeAnalyse: zoneIntervenants.analyseVoix,
+          doitArreter: () => demandeArret,
+          surAvancement: (numero, total) => carteTranscription.majDiarisation(numero, total),
+          pretraiter: pretraiterAudio,
+        });
+        if (resultatDiar === null) {
+          demandeArret = false;
+          infoVoix = "Reconnaissance des intervenants arrêtée : la transcription continue sans distinction de voix.";
+        }
+      } catch (erreur) {
+        console.warn("Reconnaissance des intervenants impossible :", erreur);
+        infoVoix = texteEchecVoix(erreur.code ?? codeErreur(erreur));
+      }
+    }
+
+    // 2) Transcription Whisper (guidée par les tours de parole si disponibles)
     const { segments, interrompue } = await transcrireAudio(audio, {
       moteur,
       langue: reglages.langue,
+      tours: resultatDiar?.tours ?? null,
+      decodageSoigne: reglages.decodageSoigne,
       doitArreter: () => demandeArret,
       surAvancement: (segmentsObtenus, numero, total, resteEstime) => {
         transcription.phrases = regrouperEnPhrases(segmentsObtenus);
@@ -471,37 +501,20 @@ async function traiterAudio(fichierAudio, { titre, source }) {
         carteTranscription.majAvancement(numero, total, resteEstime);
       },
     });
-    // Reconnaissance des intervenants (si l'interrupteur est activé).
-    // En cas d'échec, on garde simplement le texte sans distinction de voix.
+
+    // 3) Attribution des voix aux phrases obtenues
     let segmentsFinaux = segments;
-    let infoVoix = null;
-    if (zoneIntervenants.actif && !interrompue && segments.length > 0) {
-      try {
-        const resultatDiar = await diariserAudio(audio, {
-          moteur,
-          nombreVoix: zoneIntervenants.nombreVoix,
-          modeAnalyse: zoneIntervenants.analyseVoix,
-          doitArreter: () => demandeArret,
-          surAvancement: (numero, total) => carteTranscription.majDiarisation(numero, total),
-        });
-        if (resultatDiar === null) {
-          infoVoix = "Reconnaissance des intervenants arrêtée : le texte est conservé, sans distinction de voix.";
-        } else {
-          const { segments: attribues, nombre, noms } = attribuerIntervenants(
-            segments,
-            resultatDiar.tours,
-            resultatDiar.noms
-          );
-          if (nombre > 0) {
-            segmentsFinaux = attribues;
-            transcription.intervenants = noms.map((nom) => ({ nom }));
-          } else {
-            infoVoix = "Aucune voix n'a pu être distinguée : le texte est conservé tel quel.";
-          }
-        }
-      } catch (erreur) {
-        console.warn("Reconnaissance des intervenants impossible :", erreur);
-        infoVoix = texteEchecVoix(erreur.code ?? codeErreur(erreur));
+    if (resultatDiar && segments.length > 0) {
+      const { segments: attribues, nombre, noms } = attribuerIntervenants(
+        segments,
+        resultatDiar.tours,
+        resultatDiar.noms
+      );
+      if (nombre > 0) {
+        segmentsFinaux = attribues;
+        transcription.intervenants = noms.map((nom) => ({ nom }));
+      } else if (!infoVoix) {
+        infoVoix = "Aucune voix n'a pu être distinguée : le texte est conservé tel quel.";
       }
     }
 
@@ -604,6 +617,8 @@ async function traiterCapture(fiche) {
       moteur,
       langue: reglages.langue,
       qualite: reglages.qualite,
+      decodageSoigne: reglages.decodageSoigne,
+      modeAnalyse: reglages.analyseVoix,
       doitArreter: () => demandeArret,
       surTexte: (phrases, intervenants) => {
         transcription.phrases = phrases;

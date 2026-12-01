@@ -235,12 +235,12 @@ async function telechargerTout(liste, dejaEnCache, cible, signal) {
 // ---------------------------------------------------------------
 // 3) Transcrire un morceau d'audio (30 secondes au maximum)
 // ---------------------------------------------------------------
-async function transcrire({ id, audio, langue }) {
+async function transcrire({ id, audio, langue, prompt = "", decodageSoigne = false }) {
   if (!transcripteur) throw new Error("Le modèle n'est pas chargé.");
   const duree = audio.length / 16000; // en secondes
   let sortie;
   try {
-    sortie = await appelerWhisper(audio, langue, duree);
+    sortie = await appelerWhisper(audio, langue, duree, { prompt, decodageSoigne });
   } catch (erreur) {
     // Whisper n'a produit aucun mot pour ce morceau (bruit, musique…) :
     // la bibliothèque plante au lieu de renvoyer un texte vide. On l'ignore.
@@ -258,18 +258,74 @@ async function transcrire({ id, audio, langue }) {
   envoyer({ type: "resultat", id, segments, texte: sortie.text });
 }
 
-function appelerWhisper(audio, langue, duree) {
-  return transcripteur(audio, {
+async function appelerWhisper(audio, langue, duree, { prompt = "", decodageSoigne = false } = {}) {
+  const numBeams = decodageSoigne ? 2 : 1;
+  const maxNewTokens = Math.min(400, Math.ceil(duree * 8) + 25);
+  const optionsBase = {
     language: langue,
     task: "transcribe",
     return_timestamps: true,
-    // Garde-fous contre les « boucles » de Whisper (le même mot répété sans fin) :
-    // - une même suite de 4 « jetons » (bouts de mots) ne peut pas revenir ;
-    // - le nombre de jetons est limité selon la durée (on parle rarement
-    //   plus de 4 mots par seconde). Cela évite aussi de longs calculs inutiles.
-    no_repeat_ngram_size: 4,
-    max_new_tokens: Math.min(400, Math.ceil(duree * 8) + 20),
+    // Garde-fous contre les « boucles » de Whisper :
+    // - une même suite de 6 jetons (bouts de mots) ne peut pas revenir ;
+    //   (assoupli de 4 à 6 pour éviter d'altérer les expressions françaises courantes)
+    // - le nombre de jetons est limité selon la durée.
+    no_repeat_ngram_size: 6,
+    num_beams: numBeams,
+    max_new_tokens: maxNewTokens,
+  };
+
+  const textePrompt = (prompt || "").trim();
+  if (textePrompt) {
+    try {
+      const sortiePrompt = await appelerWhisperAvecPrompt(audio, duree, textePrompt, optionsBase);
+      if (sortiePrompt) return sortiePrompt;
+    } catch (erreur) {
+      // Si la bibliothèque ou un modèle particulier refuse le préfixe, on retombe
+      // proprement sur la transcription standard sans jamais bloquer l'utilisateur.
+      if (String(erreur?.message).includes("token_ids must be a non-empty array")) throw erreur;
+      console.warn("Conditionnement par prompt ignoré pour ce morceau :", erreur);
+    }
+  }
+
+  return transcripteur(audio, optionsBase);
+}
+
+async function appelerWhisperAvecPrompt(audio, duree, textePrompt, optionsBase) {
+  const tokenizer = transcripteur.tokenizer;
+  const model = transcripteur.model;
+  const processor = transcripteur.processor;
+  if (!tokenizer || !model || !processor) return null;
+
+  const startOfPrev = tokenizer.convert_tokens_to_ids("<|startofprev|>");
+  if (!Number.isInteger(startOfPrev) || startOfPrev < 0) return null;
+
+  const promptTokens = tokenizer.encode(" " + textePrompt, { add_special_tokens: false }).slice(0, 80);
+  if (!Array.isArray(promptTokens) || promptTokens.length === 0) return null;
+
+  const genConfig = model._prepare_generation_config(null, optionsBase);
+  const initTokens = model._retrieve_init_tokens(genConfig);
+  const decoderInputIds = [startOfPrev, ...promptTokens, ...initTokens];
+
+  const { input_features } = await processor(audio);
+  const sequences = await model.generate({
+    inputs: input_features,
+    decoder_input_ids: decoderInputIds,
+    ...optionsBase,
   });
+
+  const tokensBruts = sequences[0].tolist();
+  const tokens = tokensBruts.slice(1 + promptTokens.length);
+  const feConfig = processor.feature_extractor?.config;
+  const timePrecision =
+    feConfig?.chunk_length && model.config?.max_source_positions
+      ? feConfig.chunk_length / model.config.max_source_positions
+      : 0.02;
+
+  const [text, meta] = tokenizer._decode_asr(
+    [{ tokens, stride: [duree, 0, 0] }],
+    { time_precision: timePrecision, return_timestamps: true, force_full_sequences: false }
+  );
+  return { text, chunks: meta?.chunks || [] };
 }
 
 // ---------------------------------------------------------------
