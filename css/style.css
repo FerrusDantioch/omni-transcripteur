@@ -766,6 +766,30 @@ legend {
   vertical-align: middle;
 }
 
+.bouton-ecoute {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.9rem;
+  min-height: 1.9rem;
+  padding: 0 0.35rem;
+  margin-right: 0.25rem;
+  border: 1px solid var(--bordure);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--texte);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.bouton-ecoute[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-texte);
+}
+
 /* Indicateurs de niveau sonore (une barre par piste) */
 .niveau {
   margin-bottom: 0.75rem;

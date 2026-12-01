@@ -101,6 +101,39 @@ export function remplacerDansPhrases(phrases, recherche, remplacement, { respect
 }
 
 /**
+ * Choisit les meilleurs passages d'un intervenant (sans voix simultanées si possible)
+ * jusqu'à cumuler « dureeCible » secondes, pour créer ou enrichir son profil vocal.
+ * @param {Array<{debut:number, fin:number, intervenant?:number, chevauchement?:boolean}>} phrases
+ * @param {number} numeroIntervenant
+ * @param {{dureeCible?: number}} [options]
+ * @returns {Array<{debut:number, fin:number}>}
+ */
+export function selectionnerPassagesVoix(phrases, numeroIntervenant, { dureeCible = 12 } = {}) {
+  const toutes = (phrases || []).filter(
+    (p) => (p.intervenant ?? 0) === numeroIntervenant && Number.isFinite(p.debut) && Number.isFinite(p.fin) && p.fin > p.debut
+  );
+  if (toutes.length === 0) return [];
+
+  const propres = toutes.filter((p) => !p.chevauchement);
+  const candidates = (propres.length > 0 ? propres : toutes).map((p) => {
+    const duree = p.fin - p.debut;
+    // Privilégie les phrases nettes de 1,5 à 8 s
+    const priorite = duree >= 1.5 && duree <= 8 ? 100 + duree : duree;
+    return { debut: p.debut, fin: Math.min(p.fin, p.debut + 8), duree: Math.min(duree, 8), priorite };
+  });
+
+  candidates.sort((a, b) => b.priorite - a.priorite);
+  const retenues = [];
+  let cumule = 0;
+  for (const c of candidates) {
+    if (cumule >= dureeCible) break;
+    retenues.push({ debut: c.debut, fin: c.fin });
+    cumule += c.duree;
+  }
+  return retenues.sort((a, b) => a.debut - b.debut);
+}
+
+/**
  * Vérifie et nettoie une transcription venant d'un fichier JSON de sauvegarde.
  * Renvoie un objet propre prêt pour IndexedDB (sans ancien « id »), ou null si invalide.
  * @param {unknown} brut

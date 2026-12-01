@@ -248,6 +248,7 @@ export function creerCarteProfils({ moteur, coeurs, surDebutTravail, surFinTrava
     get profilsActifs() {
       return profilsActifs();
     },
+    rafraichir: charger,
     activer(actif) {
       majBoutons(actif);
     },

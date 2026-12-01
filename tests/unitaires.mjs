@@ -49,7 +49,9 @@ import {
   normaliserTranscriptionImportee,
   analyserCorrections,
   appliquerCorrectionsAuto,
+  selectionnerPassagesVoix,
 } from "../js/outils/edition-texte.js";
+import { fusionnerEmpreintes } from "../js/stockage/profils-voix.js";
 import { extensionPourMime } from "../js/audio/enregistreur.js";
 import {
   formaterTempsSousTitre,
@@ -577,6 +579,28 @@ describe("Édition et sauvegarde (js/outils/edition-texte.js)", () => {
     assert.equal(nb, 2);
     assert.equal(phrases[0].texte, "Lance un d20 pour Dantioch, pas pour Dantioch.");
     assert.equal(phrases[1].texte, "Des 200 pièces d'or.");
+  });
+
+  it("choisit les meilleurs passages propres d'un intervenant et fusionne les empreintes sur la sphère unité", () => {
+    const phrases = [
+      { debut: 0, fin: 1.0, texte: "Oui.", intervenant: 0 },
+      { debut: 2, fin: 7.0, texte: "Une longue phrase bien claire sans personne.", intervenant: 0 },
+      { debut: 8, fin: 14.0, texte: "Passage avec bruit simultané.", intervenant: 0, chevauchement: true },
+      { debut: 15, fin: 19.0, texte: "Autre phrase de l'intervenant.", intervenant: 0 },
+    ];
+    const choisis = selectionnerPassagesVoix(phrases, 0, { dureeCible: 10 });
+    assert.deepEqual(choisis, [
+      { debut: 2, fin: 7 },
+      { debut: 15, fin: 19 },
+      { debut: 0, fin: 1 },
+    ].sort((a, b) => a.debut - b.debut));
+
+    const e1 = new Float32Array([1, 0, 0, 0]);
+    const e2 = new Float32Array([0, 1, 0, 0]);
+    const fusion = fusionnerEmpreintes(e1, 9, e2, 3);
+    const norme = Math.hypot(...fusion);
+    assert.ok(Math.abs(norme - 1) < 1e-5, `norme attendue 1, obtenu ${norme}`);
+    assert.ok(fusion[0] > fusion[1], "le profil plus long pèse davantage");
   });
 
   it("choisit la bonne extension de fichier pour un enregistrement micro", () => {

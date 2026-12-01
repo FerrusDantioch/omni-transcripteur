@@ -16,11 +16,18 @@ import { transcrireAudio } from "./transcription/transcrire-audio.js";
 import { regrouperEnPhrases } from "./transcription/assemblage.js";
 import { codeErreur } from "./transcription/erreurs.js";
 import { effacerTousLesTelechargements } from "./transcription/telechargement-reprise.js";
-import { decoderAudio } from "./audio/decoder-audio.js";
+import { decoderAudio, extraireMono } from "./audio/decoder-audio.js";
+import { creerLecteurPassage, extraireExtraitCapture } from "./audio/lecteur-passage.js";
 import { pretraiterAudio } from "./audio/pretraitement.js";
 import { Enregistreur, extensionPourMime } from "./audio/enregistreur.js";
 import { garderEcranAllume, laisserEcranSEteindre } from "./outils/anti-veille.js";
-import { analyserCorrections, appliquerCorrectionsAuto } from "./outils/edition-texte.js";
+import {
+  analyserCorrections,
+  appliquerCorrectionsAuto,
+  selectionnerPassagesVoix,
+} from "./outils/edition-texte.js";
+import { enregistrerOuEnrichirProfil } from "./stockage/profils-voix.js";
+import { demanderConfirmation, demanderTexte } from "./interface/fenetres.js";
 import { formaterDate, formaterDuree, formaterTaille, nomDeFichier } from "./outils/format.js";
 import { creerCarteModele } from "./interface/carte-modele.js";
 import { creerCarteTranscription } from "./interface/carte-transcription.js";
@@ -34,7 +41,6 @@ import { creerListeCaptures } from "./interface/liste-captures.js";
 import { transcrireCapture } from "./capture/transcrire-capture.js";
 import { mettreAJourCapture } from "./stockage/captures.js";
 import { texteEchecVoix } from "./interface/messages.js";
-import { demanderConfirmation } from "./interface/fenetres.js";
 import { diariserAudio } from "./voix/diariser-audio.js";
 import { attribuerIntervenants } from "./voix/attribution.js";
 
@@ -52,6 +58,8 @@ let minuteurChrono = null;
 const enregistreur = new Enregistreur();
 let dernierEnregistrement = null;     // { blob, titre } gardé en mémoire pour pouvoir le télécharger
 let fichierPartageEnAttente = null;   // { fichier, titre } reçu via le menu « Partager » d'Android
+let sourceAudioEnMemoire = null;      // { transcriptionId, audio } gardé pour réécoute / mémorisation voix
+const lecteurPassage = creerLecteurPassage();
 
 // Le modèle chargé en mémoire est libéré après 5 minutes sans servir
 const DELAI_LIBERATION = 5 * 60 * 1000; // millisecondes
@@ -340,7 +348,99 @@ const carteResultat = creerCarteResultat({
     if (transcription.id !== undefined) await mettreAJourTranscription(transcription);
   },
   surCorrectionsAuto: (transcription) => appliquerReglesCorrections(transcription.phrases),
+  peutEcouter: (t) => Boolean(t?.captureId || (sourceAudioEnMemoire && sourceAudioEnMemoire.transcriptionId === t?.id)),
+  surEcouter: async (t, phrase, surFin) => {
+    if (!t || !phrase) {
+      lecteurPassage.arreter();
+      surFin?.();
+      return;
+    }
+    if (t.captureId) {
+      await lecteurPassage.lireDepuisCapture(t.captureId, phrase.debut, phrase.fin, surFin);
+    } else if (sourceAudioEnMemoire && sourceAudioEnMemoire.transcriptionId === t.id) {
+      await lecteurPassage.lireDepuisBuffer(sourceAudioEnMemoire.audio, phrase.debut, phrase.fin, surFin);
+    } else {
+      surFin?.();
+    }
+  },
+  surMemoriserVoix: (t, numero) => memoriserVoixDepuisResultat(t, numero),
 });
+
+async function memoriserVoixDepuisResultat(t, numero) {
+  const passages = selectionnerPassagesVoix(t.phrases, numero, { dureeCible: 12 });
+  if (passages.length === 0) {
+    return {
+      message: "Aucun passage exploitable trouvé pour cet intervenant.",
+      type: "info",
+    };
+  }
+
+  let nom = t.intervenants?.[numero]?.nom || `Intervenant ${numero + 1}`;
+  if (/^(Intervenant \d+|Autres joueurs)$/i.test(nom)) {
+    const saisi = await demanderTexte({
+      titre: "Mémoriser cette voix",
+      etiquette: "Prénom ou nom du personnage à mémoriser",
+      valeurInitiale: nom,
+      maxLength: 40,
+      libelleValider: "Mémoriser",
+    });
+    if (!saisi) return null;
+    nom = saisi;
+    t.intervenants[numero] = { ...t.intervenants[numero], nom };
+    if (t.id !== undefined) await mettreAJourTranscription(t);
+  }
+
+  const morceaux = [];
+  let total = 0;
+  for (const p of passages) {
+    let ext;
+    if (t.captureId) {
+      ext = await extraireExtraitCapture(t.captureId, p.debut, p.fin, {
+        piste: numero === 0 ? "micro" : "autres",
+      });
+    } else if (sourceAudioEnMemoire && sourceAudioEnMemoire.transcriptionId === t.id) {
+      ext = extraireMono(sourceAudioEnMemoire.audio, p.debut, p.fin);
+    }
+    if (ext && ext.length > 0) {
+      morceaux.push(ext);
+      total += ext.length;
+    }
+  }
+  if (total < 1.5 * FREQUENCE_AUDIO) {
+    return {
+      message: "Passages trop courts pour créer un profil fiable (il faut au moins 1,5 s de parole claire).",
+      type: "info",
+    };
+  }
+
+  const assemble = new Float32Array(total);
+  let pos = 0;
+  for (const m of morceaux) {
+    assemble.set(m, pos);
+    pos += m.length;
+  }
+  const audioPret = pretraiterAudio(assemble);
+  const { empreinte, dureeParole } = await moteur.demander(
+    "extraireEmpreinte",
+    { audio: audioPret, coeurs: nombreDeCoeurs(reglages.vitesse) },
+    [audioPret.buffer]
+  );
+  if (!empreinte || dureeParole < 1.2) {
+    return {
+      message: "La voix n'est pas assez nette sur ces passages pour être mémorisée.",
+      type: "info",
+    };
+  }
+
+  const { enrichi } = await enregistrerOuEnrichirProfil({ nom, duree: dureeParole, empreinte });
+  await carteProfils.rafraichir();
+  return {
+    message: enrichi
+      ? `✓ Profil vocal « ${nom} » enrichi avec cet enregistrement (+${formaterDuree(dureeParole)}).`
+      : `✓ Profil vocal « ${nom} » mémorisé (${formaterDuree(dureeParole)} de voix).`,
+    type: "succes",
+  };
+}
 
 const carteHistorique = creerCarteHistorique({
   surOuvrir: (transcription) => {
@@ -565,6 +665,7 @@ async function traiterAudio(fichierAudio, { titre, source }) {
     transcription.interrompue = interrompue;
 
     await sauvegarder(transcription);
+    sourceAudioEnMemoire = { transcriptionId: transcription.id, audio };
     carteResultat.afficher(transcription);
     carteResultat.montrer();
 
@@ -641,6 +742,7 @@ async function traiterCapture(fiche) {
     creeLe: Date.now(),
     duree: fiche.echantillons / FREQUENCE_AUDIO,
     source: "capture",
+    captureId: fiche.id,
     langue: reglages.langue,
     qualite: reglages.qualite,
     phrases: [],

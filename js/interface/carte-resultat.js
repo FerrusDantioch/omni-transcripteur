@@ -39,8 +39,17 @@ const $ = (id) => document.getElementById(id);
  * @param {(transcription:object) => Promise<void>} options.surModification
  *        appelée après un renommage, une fusion ou une correction (pour l'enregistrer)
  * @param {((transcription:object) => number)|null} [options.surCorrectionsAuto]
+ * @param {((transcription:object) => boolean)|null} [options.peutEcouter]
+ * @param {((transcription:object, phrase:object, surFin:() => void) => Promise<void>)|null} [options.surEcouter]
+ * @param {((transcription:object, numero:number) => Promise<{message:string, type?:string}|null>)|null} [options.surMemoriserVoix]
  */
-export function creerCarteResultat({ surModification, surCorrectionsAuto = null }) {
+export function creerCarteResultat({
+  surModification,
+  surCorrectionsAuto = null,
+  peutEcouter = null,
+  surEcouter = null,
+  surMemoriserVoix = null,
+}) {
   const carte = $("carte-resultat");
   const titre = $("resultat-titre");
   const infos = $("resultat-infos");
@@ -74,6 +83,47 @@ export function creerCarteResultat({ surModification, surCorrectionsAuto = null 
   let enCorrection = false;   // mode « Corriger qui parle »
   let enEditionTexte = false; // mode « Modifier le texte »
   let enCoursActuel = false;
+  let boutonEcouteActif = null;
+
+  function reinitialiserEcoute() {
+    if (boutonEcouteActif) {
+      boutonEcouteActif.textContent = "▶️";
+      boutonEcouteActif.setAttribute("aria-pressed", "false");
+      boutonEcouteActif = null;
+    }
+  }
+
+  function creerBoutonEcoute(t, phrase) {
+    if (!surEcouter || !peutEcouter?.(t)) return null;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bouton-ecoute";
+    btn.textContent = "▶️";
+    btn.setAttribute("aria-pressed", "false");
+    btn.setAttribute("aria-label", `Réécouter le passage à ${formaterHorodatage(phrase.debut)}`);
+    btn.title = "Réécouter ce passage";
+    btn.addEventListener("click", async () => {
+      const dejaActif = boutonEcouteActif === btn;
+      reinitialiserEcoute();
+      if (dejaActif) {
+        await surEcouter(t, null, () => {});
+        return;
+      }
+      boutonEcouteActif = btn;
+      btn.textContent = "⏹️";
+      btn.setAttribute("aria-pressed", "true");
+      try {
+        await surEcouter(t, phrase, () => {
+          if (boutonEcouteActif === btn) reinitialiserEcoute();
+        });
+      } catch (erreur) {
+        console.error(erreur);
+        reinitialiserEcoute();
+        afficherMessage(message, "Impossible de lire ce passage audio.", "erreur");
+      }
+    });
+    return btn;
+  }
 
   function telechargerTexte(contenu, extension, typeMime, libelle) {
     const fichier = new Blob([contenu], { type: `${typeMime};charset=utf-8` });
@@ -238,6 +288,8 @@ export function creerCarteResultat({ surModification, surCorrectionsAuto = null 
   }
 
   function effacer() {
+    reinitialiserEcoute();
+    surEcouter?.(null, null, () => {});
     transcriptionAffichee = null;
     enCorrection = false;
     enEditionTexte = false;
@@ -270,15 +322,23 @@ export function creerCarteResultat({ surModification, surCorrectionsAuto = null 
     let lignes;
 
     if (modifiable && enEditionTexte) {
-      lignes = visibles.map(({ phrase, index }) => creerLigneEditable(t, phrase, index, (nouveau) => editerPhrase(phrase, nouveau)));
+      lignes = visibles.map(({ phrase, index }) =>
+        creerLigneEditable(t, phrase, index, (nouveau) => editerPhrase(phrase, nouveau), creerBoutonEcoute(t, phrase))
+      );
     } else if (modifiable && avecIntervenants(t) && enCorrection) {
       lignes = visibles.map(({ phrase, index }) =>
-        creerLigneCorrigible(t, phrase, index, (choix, ligne, idx) => corriger(phrase, choix, ligne, idx))
+        creerLigneCorrigible(
+          t,
+          phrase,
+          index,
+          (choix, ligne, idx) => corriger(phrase, choix, ligne, idx),
+          creerBoutonEcoute(t, phrase)
+        )
       );
     } else if (avecIntervenants(t)) {
-      lignes = creerBlocs(t, visibles.map((v) => v.phrase));
+      lignes = creerBlocs(t, visibles.map((v) => v.phrase), (phrase) => creerBoutonEcoute(t, phrase));
     } else {
-      lignes = visibles.map(({ phrase }) => creerLigne(t, phrase));
+      lignes = visibles.map(({ phrase }) => creerLigne(t, phrase, creerBoutonEcoute(t, phrase)));
     }
 
     if (lignes.length === 0) {
@@ -326,6 +386,8 @@ export function creerCarteResultat({ surModification, surCorrectionsAuto = null 
               surRenommer: renommer,
               surFusionner: fusionner,
               surBasculerCorrection: basculerCorrection,
+              surMemoriserVoix:
+                surMemoriserVoix && peutEcouter?.(transcription) ? (numero) => memoriserVoix(numero) : null,
             }),
           ]
         : [])
@@ -351,6 +413,24 @@ export function creerCarteResultat({ surModification, surCorrectionsAuto = null 
     }
     boutonEffacer.disabled = enCours;
     cacherMessage(message);
+  }
+
+  async function memoriserVoix(numero) {
+    const t = transcriptionAffichee;
+    if (!t || !surMemoriserVoix) return;
+    afficherMessage(message, "Extraction de l'empreinte vocale en cours…", "info");
+    try {
+      const retour = await surMemoriserVoix(t, numero);
+      if (!retour) {
+        cacherMessage(message);
+        return;
+      }
+      afficher(t);
+      afficherMessage(message, retour.message, retour.type || "succes");
+    } catch (erreur) {
+      console.error(erreur);
+      afficherMessage(message, "Impossible de mémoriser cette voix pour le moment.", "erreur");
+    }
   }
 
   // Renomme un intervenant : le nom change partout (il n'est rangé qu'à un endroit)
@@ -457,18 +537,19 @@ function avecIntervenants(t) {
   return Array.isArray(t.intervenants) && t.intervenants.length > 0;
 }
 
-// Une phrase : [00:12] Texte (+ badge éventuel de voix simultanées)
-function creerLigne(t, phrase) {
+// Une phrase : [▶️] [00:12] Texte (+ badge éventuel de voix simultanées)
+function creerLigne(t, phrase, boutonEcoute = null) {
   const ligne = document.createElement("p");
   const heure = document.createElement("time");
   heure.textContent = formaterHorodatage(phrase.debut);
-  ligne.append(heure, " ", phrase.texte);
+  if (boutonEcoute) ligne.append(boutonEcoute, " ", heure, " ", phrase.texte);
+  else ligne.append(heure, " ", phrase.texte);
   if (phrase.chevauchement) ligne.append(creerBadgeChevauchement(t, phrase));
   return ligne;
 }
 
 // Une phrase modifiable en mode « Modifier le texte »
-function creerLigneEditable(t, phrase, index, surModifier) {
+function creerLigneEditable(t, phrase, index, surModifier, boutonEcoute = null) {
   const ligne = document.createElement("div");
   ligne.className = "ligne-editable";
   const avecVoix = avecIntervenants(t);
@@ -481,6 +562,7 @@ function creerLigneEditable(t, phrase, index, surModifier) {
 
   const heure = document.createElement("time");
   heure.textContent = formaterHorodatage(phrase.debut);
+  if (boutonEcoute) entete.append(boutonEcoute, " ");
   if (avecVoix) {
     entete.append(creerPastille(), nomIntervenant(t, phrase.intervenant ?? 0), " · ", heure);
   } else {
@@ -507,7 +589,7 @@ function creerLigneEditable(t, phrase, index, surModifier) {
 
 // Regroupe les phrases consécutives d'un même intervenant dans un bloc.
 // Chaque bloc a une couleur ET le nom écrit (pour ne pas dépendre de la couleur seule).
-function creerBlocs(t, phrases = t.phrases) {
+function creerBlocs(t, phrases = t.phrases, creerEcoute = () => null) {
   const blocs = [];
   let courant = null;
   for (const phrase of phrases) {
@@ -522,7 +604,7 @@ function creerBlocs(t, phrases = t.phrases) {
       blocs.push(bloc);
       courant = { intervenant: phrase.intervenant, bloc };
     }
-    courant.bloc.append(creerLigne(t, phrase));
+    courant.bloc.append(creerLigne(t, phrase, creerEcoute(phrase)));
   }
   return blocs;
 }

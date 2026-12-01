@@ -122,6 +122,21 @@ export async function lirePiste(id, piste) {
   return blocs.map((b) => b.donnees);
 }
 
+/**
+ * Lit uniquement les blocs compris entre indexDebut et indexFin (inclus),
+ * idéal pour réécouter quelques secondes sans charger 3 heures en mémoire.
+ * @returns {Promise<Array<{index: number, donnees: Int16Array}>>}
+ */
+export async function lirePlageBlocs(id, piste, indexDebut, indexFin) {
+  const base = await ouvrirBase();
+  const transaction = base.transaction(TIROIR_BLOCS_CAPTURE, "readonly");
+  const debut = Math.max(0, indexDebut);
+  const fin = Math.max(debut, indexFin);
+  const plage = IDBKeyRange.bound([id, piste, debut], [id, piste, fin]);
+  const blocs = await attendre(transaction.objectStore(TIROIR_BLOCS_CAPTURE).getAll(plage));
+  return blocs.map((b) => ({ index: b.index, donnees: b.donnees }));
+}
+
 // Supprime une capture et tout son son
 export async function supprimerCapture(id) {
   const base = await ouvrirBase();

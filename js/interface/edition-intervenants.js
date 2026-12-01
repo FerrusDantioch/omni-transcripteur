@@ -61,8 +61,9 @@ export function majCompteursLegende(conteneur, t) {
  * @param {(numero:number) => void} options.surRenommer
  * @param {(numero:number) => void} options.surFusionner
  * @param {() => void} options.surBasculerCorrection
+ * @param {((numero:number) => void)|null} [options.surMemoriserVoix]
  */
-export function creerLegende(t, { enCorrection, surRenommer, surFusionner, surBasculerCorrection }) {
+export function creerLegende(t, { enCorrection, surRenommer, surFusionner, surBasculerCorrection, surMemoriserVoix = null }) {
   const legende = document.createElement("div");
   legende.className = "legende-voix";
 
@@ -94,6 +95,17 @@ export function creerLegende(t, { enCorrection, surRenommer, surFusionner, surBa
     boutonRenommer.setAttribute("aria-label", `Renommer « ${nomIntervenant(t, numero)} »`);
     boutonRenommer.addEventListener("click", () => surRenommer(numero));
     actions.append(boutonRenommer);
+
+    if (surMemoriserVoix) {
+      const boutonMemoriser = document.createElement("button");
+      boutonMemoriser.type = "button";
+      boutonMemoriser.className = "bouton bouton--petit";
+      boutonMemoriser.textContent = "⭐ Mémoriser";
+      boutonMemoriser.title = "Mémoriser ou enrichir le profil vocal de cet intervenant";
+      boutonMemoriser.setAttribute("aria-label", `Mémoriser la voix de « ${nomIntervenant(t, numero)} »`);
+      boutonMemoriser.addEventListener("click", () => surMemoriserVoix(numero));
+      actions.append(boutonMemoriser);
+    }
 
     if (t.intervenants.length > 1 && surFusionner) {
       const boutonFusionner = document.createElement("button");
@@ -132,8 +144,9 @@ export function creerLegende(t, { enCorrection, surRenommer, surFusionner, surBa
  * @param {object} phrase
  * @param {number} indexPhrase position de la phrase dans t.phrases
  * @param {(numero:number|"nouveau", ligne:HTMLElement, indexPhrase:number) => void} surChanger
+ * @param {HTMLElement|null} [boutonEcoute=null]
  */
-export function creerLigneCorrigible(t, phrase, indexPhrase, surChanger) {
+export function creerLigneCorrigible(t, phrase, indexPhrase, surChanger, boutonEcoute = null) {
   const ligne = document.createElement("div");
   ligne.className = "ligne-corrigible";
   ligne.dataset.indexPhrase = String(indexPhrase);
@@ -155,7 +168,8 @@ export function creerLigneCorrigible(t, phrase, indexPhrase, surChanger) {
   const texte = document.createElement("p");
   const heure = document.createElement("time");
   heure.textContent = formaterHorodatage(phrase.debut);
-  texte.append(heure, " ", phrase.texte);
+  if (boutonEcoute) texte.append(boutonEcoute, " ", heure, " ", phrase.texte);
+  else texte.append(heure, " ", phrase.texte);
   if (phrase.chevauchement) {
     texte.append(creerBadgeChevauchement(t, phrase));
   }
