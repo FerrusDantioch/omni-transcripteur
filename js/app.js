@@ -28,6 +28,7 @@ import { creerCarteHistorique } from "./interface/carte-historique.js";
 import { creerReglages } from "./interface/reglages.js";
 import { creerZoneIntervenants } from "./interface/zone-intervenants.js";
 import { creerCarteJdr } from "./interface/carte-jdr.js";
+import { creerCarteProfils } from "./interface/carte-profils.js";
 import { creerListeCaptures } from "./interface/liste-captures.js";
 import { transcrireCapture } from "./capture/transcrire-capture.js";
 import { mettreAJourCapture } from "./stockage/captures.js";
@@ -190,7 +191,9 @@ function changerEtat(nouvelEtat) {
   const reglagesModifiables = !occupe && !["verification", "telechargement", "chargement"].includes(etatModele);
   interfaceReglages.activer(reglagesModifiables);
   zoneIntervenants.activer(!occupe);
+  if (champLexique) champLexique.disabled = occupe;
   carteJdr.activer(!occupe);
+  carteProfils?.activer(!occupe);
   listeCaptures.activer(!occupe);
 
   // Un fichier audio a été reçu via « Partager » d'Android : on le lance dès que possible
@@ -258,9 +261,20 @@ function telechargerModelesVoix() {
   navigator.storage?.persist?.().catch(() => {});
   zoneIntervenants.afficherTelechargement(0, 0);
   moteur
-    .demander("preparerVoix", { charger: false })
+    .demander("preparerVoix", { charger: false, coeurs: nombreDeCoeurs(reglages.vitesse) })
     .then(() => zoneIntervenants.afficherEtat({ present: true }))
     .catch((erreur) => zoneIntervenants.afficherErreur(erreur.code ?? codeErreur(erreur)));
+}
+
+// Champ facultatif « Noms propres & vocabulaire (JDR) »
+const champLexique = document.getElementById("champ-lexique");
+if (champLexique) {
+  champLexique.value = reglages.lexique;
+  const sauvegarderLexique = () => {
+    reglages = enregistrerReglages({ lexique: champLexique.value.slice(0, 300) });
+  };
+  champLexique.addEventListener("input", sauvegarderLexique);
+  champLexique.addEventListener("change", sauvegarderLexique);
 }
 
 // ---------------------------------------------------------------
@@ -279,6 +293,14 @@ const carteJdr = creerCarteJdr({
     finirTravail();
     listeCaptures.rafraichir();
   },
+});
+
+const carteProfils = creerCarteProfils({
+  moteur,
+  coeurs: () => nombreDeCoeurs(reglages.vitesse),
+  surDebutTravail: () => commencerTravail(),
+  surFinTravail: () => finirTravail(),
+  surChangement: (actifs) => zoneIntervenants.afficherProfilsActifs(actifs),
 });
 
 const listeCaptures = creerListeCaptures({ surTranscrire: traiterCapture });
@@ -474,6 +496,7 @@ async function traiterAudio(fichierAudio, { titre, source }) {
           moteur,
           nombreVoix: zoneIntervenants.nombreVoix,
           modeAnalyse: zoneIntervenants.analyseVoix,
+          profils: carteProfils.profilsActifs,
           doitArreter: () => demandeArret,
           surAvancement: (numero, total) => carteTranscription.majDiarisation(numero, total),
           pretraiter: pretraiterAudio,
@@ -493,6 +516,7 @@ async function traiterAudio(fichierAudio, { titre, source }) {
       moteur,
       langue: reglages.langue,
       tours: resultatDiar?.tours ?? null,
+      lexique: reglages.lexique,
       decodageSoigne: reglages.decodageSoigne,
       doitArreter: () => demandeArret,
       surAvancement: (segmentsObtenus, numero, total, resteEstime) => {
@@ -617,8 +641,10 @@ async function traiterCapture(fiche) {
       moteur,
       langue: reglages.langue,
       qualite: reglages.qualite,
+      lexique: reglages.lexique,
       decodageSoigne: reglages.decodageSoigne,
       modeAnalyse: reglages.analyseVoix,
+      profils: carteProfils.profilsActifs,
       doitArreter: () => demandeArret,
       surTexte: (phrases, intervenants) => {
         transcription.phrases = phrases;

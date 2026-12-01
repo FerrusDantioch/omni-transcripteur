@@ -17,6 +17,7 @@ export function creerZoneIntervenants({ intervenants, nombreVoix, analyseVoix, s
   const zone = $("zone-intervenants");
   const choixNombre = $("nombre-voix");
   const choixPrecision = $("precision-voix");
+  const profilsInfo = $("voix-profils-info");
   const etat = $("voix-etat");
   const barre = $("voix-barre");
   const boutonTelecharger = $("bouton-telecharger-voix");
@@ -89,6 +90,19 @@ export function creerZoneIntervenants({ intervenants, nombreVoix, analyseVoix, s
       boutonTelecharger.hidden = false;
       boutonTelecharger.disabled = false;
       etat.textContent = texteErreur(code);
+    },
+
+    afficherProfilsActifs(profils = []) {
+      if (!profilsInfo) return;
+      if (profils.length === 0) {
+        profilsInfo.hidden = true;
+        profilsInfo.textContent = "";
+      } else {
+        const noms = profils.map((p) => p.nom).join(", ");
+        const s = profils.length > 1 ? "s" : "";
+        profilsInfo.textContent = `🎭 ${profils.length} profil${s} vocal${profils.length > 1 ? "ux" : ""} actif${s} : ${noms}.`;
+        profilsInfo.hidden = false;
+      }
     },
 
     // Active la reconnaissance des intervenants (bouton « Importer une partie » du Mode JDR)

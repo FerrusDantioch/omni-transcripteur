@@ -20,6 +20,9 @@ export function creerReglages({ reglages, surChangement, surChangementTheme, sur
     (valeur) => surChangementTheme?.(valeur)
   );
 
+  const estMobile =
+    navigator.userAgentData?.mobile === true || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
+
   remplirChoix(
     $("choix-qualite"),
     "qualite",
@@ -29,7 +32,19 @@ export function creerReglages({ reglages, surChangement, surChangementTheme, sur
       description: q.description,
     })),
     reglages.qualite,
-    (valeur) => surChangement({ qualite: valeur })
+    (valeur) => {
+      if (QUALITES[valeur]?.ordinateurSeulement && estMobile) {
+        afficherMessage(
+          message,
+          "Attention : la qualité « Ultra » est très lourde pour un téléphone et risque de manquer de mémoire. " +
+            "Utilise plutôt « Équilibré + » ou « Précis » sur mobile.",
+          "erreur"
+        );
+      } else {
+        cacherMessage(message);
+      }
+      surChangement({ qualite: valeur });
+    }
   );
 
   remplirChoix(

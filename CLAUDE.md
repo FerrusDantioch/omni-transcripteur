@@ -164,15 +164,21 @@ demande pas de nouvelle version.
   (`https://` ou `http://localhost`).
 - **Reconnaissance des intervenants (étape 2)** — option A choisie par l'utilisateur :
   pyannote segmentation 3.0 (qui parle quand, fenêtres de 10 s) + empreintes
-  WeSpeaker ResNet34 + regroupement maison (`js/voix/regroupement.js`, seuil
-  pyannote 3.1, échantillon de 300 passages au-delà pour rester rapide : 3 h ≈ 0,3 s).
+  WeSpeaker ResNet34 + regroupement maison (`js/voix/regroupement.js`).
   Modèles hébergés dans `modeles/voix/` (ONNX de sherpa-onnx, non modifiés) et
   chargés via Transformers.js en changeant `env.remoteHost` le temps du chargement.
-  Ils ne se chargent qu'APRÈS Whisper (le moteur démarre ainsi avec 2 cœurs).
   En cas d'échec : repli sur le texte sans distinction de voix (jamais de perte).
-  Tests (voix de synthèse espeak) : interview 2 voix 10/10 ; JDR 4 voix 11-13/14
-  (les voix de synthèse masculines se confondent). Analyse ≈ 10-15 % de la durée
-  de l'audio sur ordinateur (1 cœur). Usages : interviews et séances de JDR (≤ 3 h).
+- **Optimisations v1.3.0 (voix et paroles)** :
+  - Diarisation : distance cosinus avec centres normalisés (sans dérive sur les
+    longues séances), fenêtres glissantes par pas de 5 s avec lissage à hystérésis
+    (`js/voix/chronologie.js`), érosion des transitions, pénalité de co-occurrence,
+    attribution exclusive par fenêtre (jusqu'à 8 voix), profils vocaux (« Tour de table »
+    dans IndexedDB `profils-voix`) et coupure fine sur virgule en cas de changement de voix.
+  - Parole : prétraitement audio léger (`js/audio/pretraitement.js` : passe-haut 80 Hz,
+    normalisation RMS active, atténuation d'écho croisé en Mode JDR), découpage guidé
+    par les tours de parole (`decouperSelonTours`), `no_repeat_ngram_size: 6`,
+    option « Décodage soigné » (`num_beams: 2`), lexique JDR / continuité via `<|startofprev|>`,
+    mode micro groupe autour d'une table, et qualités « Précis + » et « Ultra (Ordinateur) ».
 - **Mode JDR, capture en direct** (branche `capture-discord`, publiée aussi sur `main`) :
   ordinateur seulement (Chrome/Edge). `getDisplayMedia` (son du système ou d'un onglet ;
   l'image est imposée par Chrome mais ignorée) + `getUserMedia` (micro), réunis dans un

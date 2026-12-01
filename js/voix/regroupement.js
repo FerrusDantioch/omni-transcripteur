@@ -90,9 +90,29 @@ function regrouperAvecProfilsConnus(elements, fiables, avecEmpreinte, nombreVoix
     }
   }
 
+  // Aucun profil enregistré ne correspond à cet enregistrement :
+  // on bascule proprement sur le regroupement non supervisé classique.
+  if (reconnusProfil.size === 0) {
+    if (fiables.length === 0) return { etiquettes: elements.map(() => 0), noms: null };
+    const centres = formerCentres(elements, fiables, nombreVoix);
+    const { etiquettes } = affinerAttribution(elements, fiables, centres);
+    return { etiquettes: renumeroterParApparition(etiquettes), noms: null };
+  }
+
+  // On ne garde que les profils effectivement reconnus dans cet audio
+  // (évite qu'un joueur absent apparaisse par erreur sur un bruit ou un bout court).
+  const profilsPresents = [];
+  const centresProfilsPresents = [];
+  profils.forEach((p, idx) => {
+    if (reconnusProfil.has(idx)) {
+      profilsPresents.push(p);
+      centresProfilsPresents.push(centresProfils[idx]);
+    }
+  });
+
   // 2) Regroupement des voix inconnues restantes (joueurs sans profil enregistré)
   const plafondTotal = nombreVoix ? Math.min(nombreVoix, VOIX_MAX) : VOIX_MAX;
-  const maxInconnus = Math.max(0, plafondTotal - reconnusProfil.size);
+  const maxInconnus = Math.max(0, plafondTotal - profilsPresents.length);
   let centresInconnus = [];
 
   if (restants.length > 0 && maxInconnus > 0) {
@@ -100,18 +120,18 @@ function regrouperAvecProfilsConnus(elements, fiables, avecEmpreinte, nombreVoix
     centresInconnus = formerCentres(elements, restants, objectifInconnus, maxInconnus);
   }
 
-  // 3) Passe finale sur l'ensemble [profils, inconnus] avec profils fortement ancrés
-  const nbProfils = centresProfils.length;
-  const tousCentres = [...centresProfils, ...centresInconnus];
+  // 3) Passe finale sur l'ensemble [profils présents, inconnus] avec profils ancrés
+  const nbProfils = centresProfilsPresents.length;
+  const tousCentres = [...centresProfilsPresents, ...centresInconnus];
   const { etiquettes } = affinerAttribution(elements, fiables, tousCentres, {
     nbAncres: nbProfils,
     poidsAncre: 25,
-    centresAncres: centresProfils,
+    centresAncres: centresProfilsPresents,
   });
 
   // 4) Renumérotation par ordre d'apparition en conservant les noms des profils
   const nomsSource = [
-    ...profils.map((p) => p.nom),
+    ...profilsPresents.map((p) => p.nom),
     ...centresInconnus.map((_, k) => `Intervenant ${nbProfils + k + 1}`),
   ];
   const correspondance = new Map();

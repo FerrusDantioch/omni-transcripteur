@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { QUALITES, compressionPourQualite } from "../js/config.js";
 import { formaterHorodatage, formaterDuree, formaterTaille, nomDeFichier } from "../js/outils/format.js";
 import { codeErreur } from "../js/transcription/erreurs.js";
 import {
@@ -355,6 +356,30 @@ describe("Reconnaissance des intervenants (js/voix/)", () => {
     assert.deepEqual(noms, ["MJ", "Alice", "Intervenant 1"]);
   });
 
+  it("écarte un profil vocal absent et retombe sur le mode automatique si aucun profil ne correspond", () => {
+    const profils = [
+      { nom: "Alice", empreinte: empreinte(0, 0) },
+      { nom: "BobAbsent", empreinte: empreinte(2, 0) },
+    ];
+    // Cas A : Alice est présente + un inconnu, BobAbsent ne parle jamais
+    const partiel = [
+      { empreinte: empreinte(0, 0.02), duree: 3, fenetre: 0 },
+      { empreinte: empreinte(5, 0.01), duree: 3, fenetre: 1 },
+    ];
+    const resA = regrouperAvecProfils(partiel, { nombreVoix: 2, profils });
+    assert.deepEqual(resA.etiquettes, [0, 1]);
+    assert.deepEqual(resA.noms, ["Alice", "Intervenant 1"]);
+
+    // Cas B : aucun des deux profils ne correspond à l'audio -> repli non supervisé
+    const autreReunion = [
+      { empreinte: empreinte(4, 0.01), duree: 3, fenetre: 0 },
+      { empreinte: empreinte(6, 0.01), duree: 3, fenetre: 1 },
+    ];
+    const resB = regrouperAvecProfils(autreReunion, { nombreVoix: 2, profils });
+    assert.deepEqual(resB.etiquettes, [0, 1]);
+    assert.equal(resB.noms, null);
+  });
+
   it("lisse la chronologie sur deux fenêtres qui se chevauchent (0-10 s et 5-15 s)", () => {
     const nbTrames = 580; // ~10 s à 270 échantillons / trame
     const p0 = new Uint8Array(nbTrames);
@@ -584,5 +609,28 @@ describe("Exports sous-titres et formats (js/outils/export-texte.js)", () => {
     const txtSansHeure = enTexteBrut(exemple, { avecEntete: false, avecHorodatages: false });
     assert.ok(!txtSansHeure.includes("[00:00]"));
     assert.ok(txtSansHeure.startsWith("Marie : Bonjour à tous !"));
+  });
+});
+
+// ------------------------------------------------------------
+// 10. Qualités et compressions Whisper (js/config.js)
+// ------------------------------------------------------------
+describe("Qualités et compressions (js/config.js)", () => {
+  it("choisit les bonnes compressions pour Précis + et Ultra (jamais fp32 pour Ultra)", () => {
+    assert.deepEqual(compressionPourQualite(QUALITES.precisPlus, "wasm"), {
+      model: "fp32",
+      encoder_model: "fp32",
+      decoder_model_merged: "q8",
+    });
+    assert.deepEqual(compressionPourQualite(QUALITES.ultra, "wasm"), {
+      model: "q8",
+      encoder_model: "q8",
+      decoder_model_merged: "q8",
+    });
+    assert.deepEqual(compressionPourQualite(QUALITES.ultra, "webgpu"), {
+      model: "fp16",
+      encoder_model: "fp16",
+      decoder_model_merged: "q4",
+    });
   });
 });

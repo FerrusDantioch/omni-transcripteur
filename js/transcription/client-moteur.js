@@ -81,7 +81,15 @@ export class MoteurTranscription {
   // « qualite » : un élément de QUALITES (js/config.js)
   verifier(qualite, moteur) {
     this.assurerWorker();
-    this.worker.postMessage({ type: "verifier", modele: qualite.modele, encodeur: qualite.encodeur, moteur });
+    this.worker.postMessage({
+      type: "verifier",
+      modele: qualite.modele,
+      encodeur: qualite.encodeur,
+      decodeur: qualite.decodeur,
+      encodeurWebgpu: qualite.encodeurWebgpu,
+      decodeurWebgpu: qualite.decodeurWebgpu,
+      moteur,
+    });
   }
 
   // Télécharge (si besoin) puis charge le modèle en mémoire
@@ -92,6 +100,9 @@ export class MoteurTranscription {
       type: "preparer",
       modele: qualite.modele,
       encodeur: qualite.encodeur,
+      decodeur: qualite.decodeur,
+      encodeurWebgpu: qualite.encodeurWebgpu,
+      decodeurWebgpu: qualite.decodeurWebgpu,
       moteur,
       coeurs,
     });

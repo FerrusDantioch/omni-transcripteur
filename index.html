@@ -134,6 +134,7 @@
                 Corrige-les avec « Corriger qui parle » dans le résultat.
               </p>
             </details>
+            <p id="voix-profils-info" class="petit" hidden></p>
             <p id="voix-etat" class="petit"></p>
             <progress id="voix-barre" max="100" hidden></progress>
             <div class="boutons">
@@ -143,6 +144,24 @@
             </div>
             <p id="voix-avertissement" class="message" data-type="erreur" hidden></p>
           </div>
+
+          <details class="conseils" id="bloc-lexique">
+            <summary>📖 Noms propres &amp; vocabulaire (optionnel)</summary>
+            <label class="etiquette" for="champ-lexique">
+              Mots-clés de la session (personnages, lieux, termes JDR…)
+            </label>
+            <textarea
+              id="champ-lexique"
+              class="champ-phrase"
+              rows="2"
+              maxlength="300"
+              placeholder="Ex. : Thorin, Elara, Dantioch, d20, jet de sauvegarde, gobelin, PNJ…"
+            ></textarea>
+            <p class="petit">
+              Aide la reconnaissance vocale à bien orthographier les prénoms et mots rares.
+              Conservé d'une session à l'autre.
+            </p>
+          </details>
 
           <div class="boutons">
             <button type="button" class="bouton bouton--principal" id="bouton-micro" disabled>
@@ -383,6 +402,54 @@
 
           <p id="capture-message" class="message" role="status" hidden></p>
         </div>
+
+        <!-- Profils vocaux « Tour de table » : reconnaît les joueurs par leur nom -->
+        <details class="conseils bloc-profils" id="bloc-profils-voix">
+          <summary>🎭 Profils vocaux — Tour de table</summary>
+          <p class="petit">
+            Enregistre 5 à 10 secondes de voix par joueur (sur cet appareil uniquement) pour que
+            l'application reconnaisse directement chaque nom d'une séance ou conversation à l'autre.
+          </p>
+          <label class="etiquette" for="profil-nom">Nom du joueur ou du personnage</label>
+          <input
+            type="text"
+            id="profil-nom"
+            class="champ-texte"
+            maxlength="40"
+            placeholder="Ex. : MJ, Alice (Elara)…"
+          />
+          <div class="boutons boutons--ligne">
+            <button type="button" class="bouton bouton--petit bouton--principal" id="bouton-profil-micro">
+              🎙️ Enregistrer 5–10 s
+            </button>
+            <button type="button" class="bouton bouton--petit" id="bouton-profil-fichier">
+              📁 Importer un extrait audio
+            </button>
+            <input
+              type="file"
+              id="champ-profil-fichier"
+              accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.oga,.opus,.webm,.aac,.flac,.mp4,.mov,.mkv,.m4v"
+              hidden
+            />
+          </div>
+          <div id="profil-enregistrement" class="profil-enregistrement" hidden>
+            <p class="chrono">
+              <span class="point-rouge" aria-hidden="true"></span>
+              Parle 5 à 10 secondes : <strong id="profil-chrono" aria-live="off">00:00</strong>
+            </p>
+            <div class="boutons boutons--ligne">
+              <button type="button" class="bouton bouton--petit bouton--principal" id="bouton-profil-valider">
+                ⏹️ Valider l'échantillon
+              </button>
+              <button type="button" class="bouton bouton--petit bouton--discret" id="bouton-profil-annuler">
+                Annuler
+              </button>
+            </div>
+          </div>
+          <p id="profil-message" class="message" role="status" hidden></p>
+          <p id="profils-vide" class="petit">Aucun profil vocal enregistré.</p>
+          <ul id="liste-profils" class="liste-profils"></ul>
+        </details>
 
         <!-- Captures déjà enregistrées (sur cet appareil) -->
         <div id="zone-captures" hidden>

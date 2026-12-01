@@ -8,8 +8,8 @@
 // ==========================================================
 
 const NOM_BASE = "transcriptor";
-// Version 2 : ajout des captures de sessions en direct (Mode JDR)
-const VERSION_BASE = 2;
+// Version 3 : ajout des profils vocaux (« Tour de table »)
+const VERSION_BASE = 3;
 
 // Noms des « tiroirs » (object stores) de la base
 export const TIROIR_TRANSCRIPTIONS = "transcriptions";   // historique
@@ -17,6 +17,7 @@ export const TIROIR_TELECHARGEMENTS = "telechargements"; // suivi des téléchar
 export const TIROIR_MORCEAUX = "morceaux";               // morceaux déjà téléchargés
 export const TIROIR_CAPTURES = "captures";               // captures en direct (durée, état…)
 export const TIROIR_BLOCS_CAPTURE = "blocs-capture";     // le son des captures, par blocs de 5 s
+export const TIROIR_PROFILS_VOIX = "profils-voix";       // empreintes vocales de référence (« Tour de table »)
 
 let promesseBase = null;
 
@@ -49,6 +50,9 @@ export function ouvrirBase() {
       if (!base.objectStoreNames.contains(TIROIR_BLOCS_CAPTURE)) {
         // Clé : [numéro de la capture, piste ("micro" ou "autres"), numéro du bloc]
         base.createObjectStore(TIROIR_BLOCS_CAPTURE, { keyPath: ["capture", "piste", "index"] });
+      }
+      if (!base.objectStoreNames.contains(TIROIR_PROFILS_VOIX)) {
+        base.createObjectStore(TIROIR_PROFILS_VOIX, { keyPath: "id", autoIncrement: true });
       }
     };
 

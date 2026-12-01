@@ -31,10 +31,12 @@ export function creerCarteModele({ surTelecharger, surPause }) {
   }
 
   function libelleTaille(qualite, device) {
-    const taille = QUALITES[qualite].tailleMo;
-    return device === "webgpu"
-      ? `environ ${taille * 2}–${taille * 3} Mo avec la carte graphique`
-      : `environ ${taille} Mo`;
+    const q = QUALITES[qualite];
+    if (device === "webgpu") {
+      if (q.tailleMoWebgpu) return `environ ${q.tailleMoWebgpu} Mo avec la carte graphique`;
+      return `environ ${q.tailleMo * 2}–${q.tailleMo * 3} Mo avec la carte graphique`;
+    }
+    return `environ ${q.tailleMo} Mo`;
   }
 
   // Barre de progression : « 12,3 Mo sur 107 Mo (11 %) »

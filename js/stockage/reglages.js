@@ -67,6 +67,8 @@ export function lireReglages() {
     langue: LANGUES.some((l) => l.code === enregistres.langue)
       ? enregistres.langue
       : LANGUE_PAR_DEFAUT,
+    lexique: typeof enregistres.lexique === "string" ? enregistres.lexique.slice(0, 300) : "",
+    utiliserProfils: enregistres.utiliserProfils !== false,
   };
 }
 

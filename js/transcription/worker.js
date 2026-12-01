@@ -19,11 +19,13 @@ import {
   ErreurConnexion,
 } from "./telechargement-reprise.js";
 import { codeErreur } from "./erreurs.js";
+import { compressionPourQualite } from "../config.js";
 import {
   fichiersModelesVoix,
   chargerModelesVoix,
   modelesVoixCharges,
   analyserFenetre,
+  calculerEmpreinteAudio,
 } from "../voix/analyse-voix.js";
 import { regrouperAvecProfils } from "../voix/regroupement.js";
 
@@ -36,16 +38,10 @@ const URL_MOTEUR_WASM = new URL("../../vendor/transformers/ort-wasm-simd-threade
 const CACHE_MOTEUR = "transcriptor-moteur-1.31.0-dev.20260914";
 
 // Niveau de compression des fichiers du modèle selon le moteur.
-// « q8 » = poids compressés sur 8 bits (léger, idéal pour le processeur).
-// Pour la carte graphique, on suit les réglages recommandés par Transformers.js.
-// L'encodeur (« q8 » ou « fp32 ») dépend de la qualité choisie.
-// L'encodeur est donné sous deux noms : « encoder_model » (utilisé pour charger
-// le modèle) et « model » (utilisé par la bibliothèque pour lister les fichiers
-// à télécharger). Sans ce doublon, la liste ne correspondrait pas.
-function compression(device, encodeur = "q8") {
-  const enc = device === "webgpu" ? "fp32" : encodeur;
-  const dec = device === "webgpu" ? "q4" : "q8";
-  return { model: enc, encoder_model: enc, decoder_model_merged: dec };
+// L'encodeur est donné sous deux noms (« encoder_model » et « model ») :
+// défaut connu de Transformers.js 4.3.0 pour lister et charger les fichiers.
+function compression(device, optionsCompression) {
+  return compressionPourQualite(optionsCompression, device);
 }
 
 // --- Réglages de Transformers.js ---
@@ -71,6 +67,7 @@ self.addEventListener("message", async (evenement) => {
     else if (message.type === "preparerVoix") await preparerVoix(message);
     else if (message.type === "analyserVoix") await analyserVoix(message);
     else if (message.type === "regrouperVoix") regrouperVoix(message);
+    else if (message.type === "extraireEmpreinte") await extraireEmpreinte(message);
   } catch (erreur) {
     const code = codeErreur(erreur);
     // Pause et coupure de connexion sont prévues : inutile de les signaler en rouge
@@ -92,9 +89,9 @@ function envoyer(message) {
 // ---------------------------------------------------------------
 // 1) Vérifier si le modèle est déjà sur l'appareil
 // ---------------------------------------------------------------
-async function verifier({ modele, moteur, encodeur }) {
+async function verifier({ modele, moteur, ...comp }) {
   const device = await choisirDevice(moteur);
-  const present = (await moteurEnCache()) && (await modeleEnCache(modele, device, encodeur));
+  const present = (await moteurEnCache()) && (await modeleEnCache(modele, device, comp));
   envoyer({
     type: "verification",
     present,
@@ -106,22 +103,22 @@ async function verifier({ modele, moteur, encodeur }) {
 // ---------------------------------------------------------------
 // 2) Préparer : télécharger si besoin, puis charger en mémoire
 // ---------------------------------------------------------------
-async function preparer({ modele, moteur, coeurs, encodeur }) {
+async function preparer({ modele, moteur, coeurs, ...comp }) {
   controleurModele = new AbortController();
   const { signal } = controleurModele;
   // Nombre de cœurs du processeur : n'a d'effet qu'avant le tout premier
   // chargement (pour en changer, la page relance un worker neuf)
-  if (!transcripteur) env.backends.onnx.wasm.numThreads = coeurs || 2;
+  if (!transcripteur && !modelesVoixCharges()) env.backends.onnx.wasm.numThreads = coeurs || 2;
   const device = await choisirDevice(moteur);
   try {
-    await charger(modele, device, encodeur, signal);
+    await charger(modele, device, comp, signal);
   } catch (erreur) {
     const code = codeErreur(erreur);
     // Si la carte graphique pose problème, on se rabat sur le processeur
     if (device === "webgpu" && moteur === "auto" && !["pause", "connexion", "hors-ligne", "espace"].includes(code)) {
       console.warn("WebGPU indisponible, passage au processeur :", erreur);
       envoyer({ type: "info", code: "repli-processeur" });
-      await charger(modele, "wasm", encodeur, signal);
+      await charger(modele, "wasm", comp, signal);
     } else {
       throw erreur;
     }
@@ -130,9 +127,10 @@ async function preparer({ modele, moteur, coeurs, encodeur }) {
   }
 }
 
-async function charger(modele, device, encodeur, signal) {
-  const options = { dtype: compression(device, encodeur), device };
-  const config = `${modele}|${device}|${encodeur}`;
+async function charger(modele, device, comp, signal) {
+  const dtype = compression(device, comp);
+  const options = { dtype, device };
+  const config = `${modele}|${device}|${dtype.encoder_model}|${dtype.decoder_model_merged}`;
 
   // Déjà chargé avec les mêmes réglages : rien à faire
   if (transcripteur && configChargee === config) {
@@ -152,7 +150,7 @@ async function charger(modele, device, encodeur, signal) {
   } else {
     aTelecharger.push({ url: URL_MOTEUR_WASM, cache: CACHE_MOTEUR, taille: await tailleFichier(URL_MOTEUR_WASM) });
   }
-  if (!(await modeleEnCache(modele, device, encodeur))) {
+  if (!(await modeleEnCache(modele, device, comp))) {
     if (!navigator.onLine) throw new ErreurHorsLigne();
     const fichiers = await ModelRegistry.get_pipeline_files(TACHE, modele, options);
     const cacheModeles = await caches.open(env.cacheKey);
@@ -362,33 +360,43 @@ async function assurerMoteurWasm(coeurs = 2) {
 
 // Télécharge (si besoin, avec reprise) puis charge les modèles de voix.
 // « charger: false » : téléchargement seul (bouton « Télécharger maintenant »).
-async function preparerVoix({ id, charger = true, coeurs = 2 }) {
-  if (!modelesVoixCharges()) {
-    const cache = await caches.open(env.cacheKey);
-    const liste = [];
-    let dejaEnCache = 0;
-    for (const url of fichiersModelesVoix()) {
-      const garde = await cache.match(url);
-      if (garde) dejaEnCache += tailleReponse(garde);
-      else liste.push({ url, cache: env.cacheKey, taille: await tailleFichier(url) });
-    }
-    if (liste.length > 0) {
-      if (controleurVoix) throw new Error("Les modèles de voix sont déjà en cours de téléchargement.");
-      if (!navigator.onLine) throw new ErreurHorsLigne();
-      controleurVoix = new AbortController();
-      const { signal } = controleurVoix;
-      try {
-        await telechargerTout(liste, dejaEnCache, "voix", signal);
-      } finally {
-        if (controleurVoix?.signal === signal) controleurVoix = null;
-      }
-    }
-    if (charger) {
-      await assurerMoteurWasm(coeurs);
-      await chargerModelesVoix();
+async function preparerModelesVoixInterne({ charger = true, coeurs = 2 } = {}) {
+  if (modelesVoixCharges()) return;
+  const cache = await caches.open(env.cacheKey);
+  const liste = [];
+  let dejaEnCache = 0;
+  for (const url of fichiersModelesVoix()) {
+    const garde = await cache.match(url);
+    if (garde) dejaEnCache += tailleReponse(garde);
+    else liste.push({ url, cache: env.cacheKey, taille: await tailleFichier(url) });
+  }
+  if (liste.length > 0) {
+    if (controleurVoix) throw new Error("Les modèles de voix sont déjà en cours de téléchargement.");
+    if (!navigator.onLine) throw new ErreurHorsLigne();
+    controleurVoix = new AbortController();
+    const { signal } = controleurVoix;
+    try {
+      await telechargerTout(liste, dejaEnCache, "voix", signal);
+    } finally {
+      if (controleurVoix?.signal === signal) controleurVoix = null;
     }
   }
+  if (charger) {
+    await assurerMoteurWasm(coeurs);
+    await chargerModelesVoix();
+  }
+}
+
+async function preparerVoix({ id, charger = true, coeurs = 2 }) {
+  await preparerModelesVoixInterne({ charger, coeurs });
   envoyer({ type: "resultat", id });
+}
+
+async function extraireEmpreinte({ id, audio, coeurs = 2 }) {
+  await preparerModelesVoixInterne({ charger: true, coeurs });
+  const { empreinte, dureeParole } = await calculerEmpreinteAudio(audio);
+  const transferts = empreinte ? [empreinte.buffer] : [];
+  self.postMessage({ type: "resultat", id, empreinte, dureeParole }, transferts);
 }
 
 async function analyserVoix({ id, audio, decalage, fenetre = 0 }) {
@@ -439,9 +447,9 @@ function urlDistante(modele, fichier) {
   return new URL(chemin + fichier, env.remoteHost).href;
 }
 
-async function modeleEnCache(modele, device, encodeur) {
+async function modeleEnCache(modele, device, comp) {
   try {
-    return await ModelRegistry.is_pipeline_cached(TACHE, modele, { dtype: compression(device, encodeur), device });
+    return await ModelRegistry.is_pipeline_cached(TACHE, modele, { dtype: compression(device, comp), device });
   } catch {
     return false;
   }

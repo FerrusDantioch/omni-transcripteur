@@ -43,9 +43,40 @@ export const QUALITES = {
       "Le plus juste (nettement moins d'erreurs). Lent : mesuré sur un Redmi Note 15, " +
       "environ 2 à 3 minutes de calcul pour 30 secondes d'audio. Idéal pour des audios courts.",
   },
+  precisPlus: {
+    nom: "Précis +",
+    modele: "onnx-community/whisper-small",
+    encodeur: "fp32",
+    decodeur: "q8",
+    tailleMo: 510,
+    description:
+      "Le modèle Précis avec un encodeur non compressé : entend mieux les mots faibles et les accents, " +
+      "mais plus lourd et plus lent.",
+  },
+  ultra: {
+    nom: "Ultra (Ordinateur)",
+    modele: "onnx-community/whisper-large-v3-turbo",
+    encodeur: "q8",
+    decodeur: "q8",
+    encodeurWebgpu: "fp16",
+    decodeurWebgpu: "q4",
+    tailleMo: 1085,
+    tailleMoWebgpu: 1610,
+    ordinateurSeulement: true,
+    description:
+      "Très haute précision en français sur les discussions rapides et le JDR. " +
+      "Réservé aux ordinateurs (trop lourd en mémoire pour un téléphone).",
+  },
 };
 
 export const QUALITE_PAR_DEFAUT = "equilibre";
+
+// Calcule la compression attendue par Transformers.js selon la qualité et le moteur
+export function compressionPourQualite(qualite, device) {
+  const enc = device === "webgpu" ? (qualite.encodeurWebgpu ?? "fp32") : (qualite.encodeur ?? "q8");
+  const dec = device === "webgpu" ? (qualite.decodeurWebgpu ?? "q4") : (qualite.decodeur ?? "q8");
+  return { model: enc, encoder_model: enc, decoder_model_merged: dec };
+}
 
 // Taille du moteur de calcul, téléchargé une seule fois pour toutes les qualités
 export const TAILLE_MOTEUR_MO = 27;

@@ -702,6 +702,57 @@ legend {
   margin-bottom: 0.4rem;
 }
 
+/* ---------- Lexique & Profils vocaux ---------- */
+.bloc-profils {
+  margin-top: 1rem;
+}
+
+.profil-enregistrement {
+  margin-top: 0.75rem;
+  padding: 0.65rem;
+  border: 1px dashed var(--accent);
+  border-radius: 0.5rem;
+}
+
+.liste-profils {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.profil-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--bordure);
+}
+
+.profil-item input[type="checkbox"] {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.profil-item__infos {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profil-item__actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+#bloc-lexique .champ-phrase {
+  margin-bottom: 0.4rem;
+}
+
 /* Indicateurs de niveau sonore (une barre par piste) */
 .niveau {
   margin-bottom: 0.75rem;
