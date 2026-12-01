@@ -25,7 +25,7 @@ import {
   modelesVoixCharges,
   analyserFenetre,
 } from "../voix/analyse-voix.js";
-import { regrouperEmpreintes } from "../voix/regroupement.js";
+import { regrouperAvecProfils } from "../voix/regroupement.js";
 
 const TACHE = "automatic-speech-recognition";
 
@@ -285,11 +285,28 @@ async function voixEnCache() {
   return true;
 }
 
+// S'assure que le moteur ONNX Runtime WASM est prêt avec le bon nombre de cœurs
+async function assurerMoteurWasm(coeurs = 2) {
+  if (!transcripteur && !modelesVoixCharges()) {
+    env.backends.onnx.wasm.numThreads = coeurs || 2;
+  }
+  const dejaEnCache = await moteurEnCache();
+  if (!dejaEnCache) {
+    if (!navigator.onLine) throw new ErreurHorsLigne();
+    await telechargerTout(
+      [{ url: URL_MOTEUR_WASM, cache: CACHE_MOTEUR, taille: await tailleFichier(URL_MOTEUR_WASM) }],
+      0,
+      "voix"
+    );
+  }
+  if (!env.backends.onnx.wasm.wasmBinary) {
+    env.backends.onnx.wasm.wasmBinary = await lireMoteur();
+  }
+}
+
 // Télécharge (si besoin, avec reprise) puis charge les modèles de voix.
 // « charger: false » : téléchargement seul (bouton « Télécharger maintenant »).
-// Le chargement exige que Whisper soit déjà chargé : le moteur de calcul est
-// alors démarré avec le bon nombre de cœurs (réglage « Vitesse »).
-async function preparerVoix({ id, charger = true }) {
+async function preparerVoix({ id, charger = true, coeurs = 2 }) {
   if (!modelesVoixCharges()) {
     const cache = await caches.open(env.cacheKey);
     const liste = [];
@@ -311,22 +328,27 @@ async function preparerVoix({ id, charger = true }) {
       }
     }
     if (charger) {
-      if (!transcripteur) throw new Error("Le modèle de transcription doit être chargé avant les modèles de voix.");
+      await assurerMoteurWasm(coeurs);
       await chargerModelesVoix();
     }
   }
   envoyer({ type: "resultat", id });
 }
 
-async function analyserVoix({ id, audio, decalage }) {
-  const elements = await analyserFenetre(audio, decalage);
-  // Les empreintes (listes de nombres) sont « transférées » à la page sans copie
-  const transferts = elements.filter((e) => e.empreinte).map((e) => e.empreinte.buffer);
+async function analyserVoix({ id, audio, decalage, fenetre = 0 }) {
+  const elements = await analyserFenetre(audio, decalage, fenetre);
+  // Les empreintes et probabilités sont « transférées » à la page sans copie
+  const transferts = [];
+  for (const e of elements) {
+    if (e.empreinte) transferts.push(e.empreinte.buffer);
+    if (e.probsActives) transferts.push(e.probsActives.buffer);
+  }
   self.postMessage({ type: "resultat", id, elements }, transferts);
 }
 
-function regrouperVoix({ id, elements, nombreVoix }) {
-  envoyer({ type: "resultat", id, etiquettes: regrouperEmpreintes(elements, nombreVoix) });
+function regrouperVoix({ id, elements, nombreVoix, profils = [] }) {
+  const { etiquettes, noms } = regrouperAvecProfils(elements, { nombreVoix, profils });
+  envoyer({ type: "resultat", id, etiquettes, noms });
 }
 
 // ---------------------------------------------------------------

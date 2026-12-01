@@ -23,6 +23,12 @@ const CLE = "transcriptor-reglages";
 // « Automatique » à « Processeur » (la carte graphique figeait le téléphone).
 const VERSION_REGLAGES = 2;
 
+const ANALYSE_PAR_DEFAUT =
+  typeof navigator !== "undefined" &&
+  (navigator.userAgentData?.mobile === true || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""))
+    ? "standard"
+    : "approfondie";
+
 // Lit les réglages enregistrés (ou les valeurs par défaut)
 export function lireReglages() {
   let enregistres = {};
@@ -43,12 +49,17 @@ export function lireReglages() {
     vitesse: enregistres.vitesse in VITESSES ? enregistres.vitesse : VITESSE_PAR_DEFAUT,
     // Reconnaissance des intervenants : désactivée par défaut, nombre de voix automatique
     intervenants: enregistres.intervenants === true,
-    nombreVoix: ["auto", "2", "3", "4", "5", "6"].includes(enregistres.nombreVoix) ? enregistres.nombreVoix : "auto",
+    nombreVoix: ["auto", "2", "3", "4", "5", "6", "7", "8"].includes(enregistres.nombreVoix)
+      ? enregistres.nombreVoix
+      : "auto",
+    analyseVoix: ["standard", "approfondie"].includes(enregistres.analyseVoix)
+      ? enregistres.analyseVoix
+      : ANALYSE_PAR_DEFAUT,
     // Mode JDR, capture en direct : mon nom, nombre d'autres joueurs, où tourne Discord
     nomJoueur: typeof enregistres.nomJoueur === "string" && enregistres.nomJoueur.trim()
       ? enregistres.nomJoueur.trim().slice(0, 40)
       : "Moi",
-    nombreAutres: ["auto", "1", "2", "3", "4", "5", "6"].includes(enregistres.nombreAutres)
+    nombreAutres: ["auto", "1", "2", "3", "4", "5", "6", "7", "8"].includes(enregistres.nombreAutres)
       ? enregistres.nombreAutres
       : "auto",
     sourceDiscord: enregistres.sourceDiscord === "onglet" ? "onglet" : "application",

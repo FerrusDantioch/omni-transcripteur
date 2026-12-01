@@ -59,6 +59,7 @@ const FICHIERS_APPLICATION = [
   "./js/interface/zone-intervenants.js",
   "./js/voix/analyse-voix.js",
   "./js/voix/attribution.js",
+  "./js/voix/chronologie.js",
   "./js/voix/diariser-audio.js",
   "./js/voix/regroupement.js",
   "./js/capture/compatibilite.js",

@@ -30,7 +30,8 @@ import {
   retirerBoucles,
 } from "../js/transcription/assemblage.js";
 import { decouperEnMorceaux, volumeMoyen, estSilencieux } from "../js/audio/decoupage.js";
-import { regrouperEmpreintes } from "../js/voix/regroupement.js";
+import { regrouperEmpreintes, regrouperAvecProfils } from "../js/voix/regroupement.js";
+import { fusionnerChronologie } from "../js/voix/chronologie.js";
 import { attribuerIntervenants } from "../js/voix/attribution.js";
 import { PisteAudio } from "../js/capture/piste-audio.js";
 import {
@@ -239,6 +240,91 @@ describe("Reconnaissance des intervenants (js/voix/)", () => {
     assert.equal(attribues.length, 2);
     assert.equal(attribues[0].intervenant, 0);
     assert.equal(attribues[1].intervenant, 1);
+  });
+
+  it("évite la dérive des centres sur un grand groupe face à une nouvelle voix en mode automatique", () => {
+    const elements = [];
+    // 40 passages d'une voix A avec de légères variations (sans re-normalisation, le centre rétrécirait)
+    for (let i = 0; i < 40; i++) {
+      elements.push({ empreinte: empreinte(0, (i % 2 === 0 ? 1 : -1) * 0.15), duree: 3, fenetre: i });
+    }
+    // 4 passages d'une voix B distincte (axe 1, distance cosinus ≈ 1 > seuil 0,52)
+    for (let i = 0; i < 4; i++) {
+      elements.push({ empreinte: empreinte(1, 0.05), duree: 3, fenetre: 40 + i });
+    }
+    const etiquettes = regrouperEmpreintes(elements, null);
+    assert.equal(new Set(etiquettes).size, 2);
+    assert.equal(etiquettes[0], 0);
+    assert.equal(etiquettes[40], 1);
+  });
+
+  it("impose deux numéros différents à deux voix entendues dans la même fenêtre", () => {
+    const v0 = new Float32Array([1, 0, 0, 0]);
+    const v1 = new Float32Array([0.65, 0.76, 0, 0]); // plus proche de v0 que v2, mais dans la même fenêtre
+    const v2 = new Float32Array([0, 0.35, 0.94, 0]);
+    const elements = [
+      { empreinte: v0, duree: 3, fenetre: 0 },
+      { empreinte: v2, duree: 3, fenetre: 1 },
+      // Fenêtre 2 : v0 et v1 parlent en même temps
+      { empreinte: v0, duree: 3, fenetre: 2 },
+      { empreinte: v1, duree: 3, fenetre: 2 },
+    ];
+    const etiquettes = regrouperEmpreintes(elements, 2);
+    assert.equal(etiquettes[2], 0);
+    assert.equal(etiquettes[3], 1);
+  });
+
+  it("reconnaît les profils vocaux par leur nom et isole un invité inconnu", () => {
+    const profils = [
+      { nom: "Alice", empreinte: empreinte(0, 0) },
+      { nom: "MJ", empreinte: empreinte(3, 0) },
+    ];
+    const elements = [
+      { empreinte: empreinte(3, 0.03), duree: 3, fenetre: 0 }, // MJ parle en premier
+      { empreinte: empreinte(0, 0.04), duree: 3, fenetre: 1 }, // Alice ensuite
+      { empreinte: empreinte(6, 0.02), duree: 3, fenetre: 2 }, // invité inconnu
+      { empreinte: empreinte(6, -0.02), duree: 2.5, fenetre: 3 },
+    ];
+    const { etiquettes, noms } = regrouperAvecProfils(elements, { nombreVoix: 3, profils });
+    assert.deepEqual(etiquettes, [0, 1, 2, 2]);
+    assert.deepEqual(noms, ["MJ", "Alice", "Intervenant 1"]);
+  });
+
+  it("lisse la chronologie sur deux fenêtres qui se chevauchent (0-10 s et 5-15 s)", () => {
+    const nbTrames = 580; // ~10 s à 270 échantillons / trame
+    const p0 = new Uint8Array(nbTrames);
+    const p1 = new Uint8Array(nbTrames);
+    // Voix 0 parle de ~4 s à ~8 s (trames 240..470 dans fenêtre 0, et 0..175 dans fenêtre 1)
+    for (let t = 240; t < 470; t++) p0[t] = 240;
+    for (let t = 0; t < 175; t++) p1[t] = 240;
+
+    const elements = [
+      { probsActives: p0, debutFenetre: 0, nbTrames, fenetre: 0, segments: [] },
+      { probsActives: p1, debutFenetre: 5, nbTrames, fenetre: 1, segments: [] },
+    ];
+    const tours = fusionnerChronologie(elements, [0, 0]);
+    assert.equal(tours.length, 1);
+    assert.equal(tours[0].intervenant, 0);
+    assert.ok(tours[0].debut >= 3.8 && tours[0].debut <= 4.3, `début inattendu : ${tours[0].debut}`);
+    assert.ok(tours[0].fin >= 7.8 && tours[0].fin <= 8.3, `fin inattendue : ${tours[0].fin}`);
+  });
+
+  it("coupe sur une virgule lors d'un changement de voix et conserve les noms réels", () => {
+    const segments = [
+      { debut: 0, fin: 6, texte: "J'ouvre la porte prudemment, et moi je bande mon arc" },
+    ];
+    const tours = [
+      { debut: 0, fin: 3.1, intervenant: 1 },
+      { debut: 3.1, fin: 6.0, intervenant: 0 },
+    ];
+    const { segments: attribues, nombre, noms } = attribuerIntervenants(segments, tours, ["Alice", "Bob"]);
+    assert.equal(nombre, 2);
+    assert.equal(attribues.length, 2);
+    assert.equal(attribues[0].texte, "J'ouvre la porte prudemment,");
+    assert.equal(attribues[1].texte, "et moi je bande mon arc");
+    assert.equal(attribues[0].intervenant, 0);
+    assert.equal(attribues[1].intervenant, 1);
+    assert.deepEqual(noms, ["Bob", "Alice"]);
   });
 });
 

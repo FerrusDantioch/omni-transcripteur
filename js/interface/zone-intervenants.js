@@ -12,10 +12,11 @@ const $ = (id) => document.getElementById(id);
 // En dessous de cette mémoire (en Go), la reconnaissance des voix risque d'échouer
 const MEMOIRE_CONSEILLEE = 4;
 
-export function creerZoneIntervenants({ intervenants, nombreVoix, surChangement, surTelecharger }) {
+export function creerZoneIntervenants({ intervenants, nombreVoix, analyseVoix, surChangement, surTelecharger }) {
   const interrupteur = $("choix-intervenants");
   const zone = $("zone-intervenants");
   const choixNombre = $("nombre-voix");
+  const choixPrecision = $("precision-voix");
   const etat = $("voix-etat");
   const barre = $("voix-barre");
   const boutonTelecharger = $("bouton-telecharger-voix");
@@ -23,6 +24,7 @@ export function creerZoneIntervenants({ intervenants, nombreVoix, surChangement,
 
   interrupteur.checked = intervenants;
   choixNombre.value = nombreVoix;
+  if (choixPrecision && analyseVoix) choixPrecision.value = analyseVoix;
   zone.hidden = !intervenants;
 
   interrupteur.addEventListener("change", () => {
@@ -30,6 +32,7 @@ export function creerZoneIntervenants({ intervenants, nombreVoix, surChangement,
     surChangement({ intervenants: interrupteur.checked });
   });
   choixNombre.addEventListener("change", () => surChangement({ nombreVoix: choixNombre.value }));
+  choixPrecision?.addEventListener("change", () => surChangement({ analyseVoix: choixPrecision.value }));
   boutonTelecharger.addEventListener("click", () => surTelecharger());
 
   // Téléphone avec peu de mémoire : on prévient (la fonction reste possible)
@@ -49,9 +52,13 @@ export function creerZoneIntervenants({ intervenants, nombreVoix, surChangement,
       return interrupteur.checked;
     },
 
-    // null = automatique, sinon 2 à 6
+    // null = automatique, sinon 2 à 8
     get nombreVoix() {
       return choixNombre.value === "auto" ? null : Number(choixNombre.value);
+    },
+
+    get analyseVoix() {
+      return choixPrecision?.value || "approfondie";
     },
 
     // Les modèles de voix sont-ils déjà sur l'appareil ?
@@ -96,6 +103,7 @@ export function creerZoneIntervenants({ intervenants, nombreVoix, surChangement,
     activer(actif) {
       interrupteur.disabled = !actif;
       choixNombre.disabled = !actif;
+      if (choixPrecision) choixPrecision.disabled = !actif;
       if (!actif) boutonTelecharger.disabled = true;
       else if (barre.hidden) boutonTelecharger.disabled = false;
     },

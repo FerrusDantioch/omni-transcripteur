@@ -236,6 +236,7 @@ const carteTranscription = creerCarteTranscription({
 const zoneIntervenants = creerZoneIntervenants({
   intervenants: reglages.intervenants,
   nombreVoix: reglages.nombreVoix,
+  analyseVoix: reglages.analyseVoix,
   surChangement: (modifications) => {
     reglages = enregistrerReglages(modifications);
     if (modifications.intervenants) verifierModelesVoix();
@@ -476,19 +477,24 @@ async function traiterAudio(fichierAudio, { titre, source }) {
     let infoVoix = null;
     if (zoneIntervenants.actif && !interrompue && segments.length > 0) {
       try {
-        const tours = await diariserAudio(audio, {
+        const resultatDiar = await diariserAudio(audio, {
           moteur,
           nombreVoix: zoneIntervenants.nombreVoix,
+          modeAnalyse: zoneIntervenants.analyseVoix,
           doitArreter: () => demandeArret,
           surAvancement: (numero, total) => carteTranscription.majDiarisation(numero, total),
         });
-        if (tours === null) {
+        if (resultatDiar === null) {
           infoVoix = "Reconnaissance des intervenants arrêtée : le texte est conservé, sans distinction de voix.";
         } else {
-          const { segments: attribues, nombre } = attribuerIntervenants(segments, tours);
+          const { segments: attribues, nombre, noms } = attribuerIntervenants(
+            segments,
+            resultatDiar.tours,
+            resultatDiar.noms
+          );
           if (nombre > 0) {
             segmentsFinaux = attribues;
-            transcription.intervenants = Array.from({ length: nombre }, (_, i) => ({ nom: `Intervenant ${i + 1}` }));
+            transcription.intervenants = noms.map((nom) => ({ nom }));
           } else {
             infoVoix = "Aucune voix n'a pu être distinguée : le texte est conservé tel quel.";
           }

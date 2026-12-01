@@ -75,19 +75,23 @@ export async function transcrireCapture(fiche, { moteur, langue, qualite, doitAr
   if (fiche.nombreAutres !== "1" && autres.length > 0) {
     try {
       const pisteAutres = await chargerPiste(fiche.id, "autres");
-      const tours = await diariserAudio(pisteAutres, {
+      const resultatDiar = await diariserAudio(pisteAutres, {
         moteur,
         nombreVoix: fiche.nombreAutres === "auto" ? null : Number(fiche.nombreAutres),
         doitArreter,
         surAvancement: surDiarisation,
       });
-      if (tours === null) {
+      if (resultatDiar === null) {
         infoVoix = "Reconnaissance des intervenants arrêtée : les autres joueurs sont regroupés sous « Autres joueurs ».";
       } else {
-        const { segments, nombre } = attribuerIntervenants(av.autres.segments, tours);
+        const { segments, nombre, noms } = attribuerIntervenants(
+          av.autres.segments,
+          resultatDiar.tours,
+          resultatDiar.noms
+        );
         if (nombre > 0) {
           autres = segments;
-          nomsAutres = Array.from({ length: nombre }, (_, i) => `Intervenant ${i + 1}`);
+          nomsAutres = noms;
         }
       }
     } catch (erreur) {
