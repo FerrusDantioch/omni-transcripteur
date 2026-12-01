@@ -753,6 +753,19 @@ legend {
   margin-bottom: 0.4rem;
 }
 
+.badge-chevauchement {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--bordure);
+  border-radius: 999px;
+  background: var(--info-fond);
+  color: var(--info-texte);
+  font-size: 0.78rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
 /* Indicateurs de niveau sonore (une barre par piste) */
 .niveau {
   margin-bottom: 0.75rem;

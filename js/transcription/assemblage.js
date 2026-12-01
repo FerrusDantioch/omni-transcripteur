@@ -81,6 +81,10 @@ export function regrouperEnPhrases(segments) {
     if (derniereIncomplete && memeVoix && bout.fin - derniere.debut <= 20) {
       derniere.texte += " " + bout.texte;
       derniere.fin = bout.fin;
+      if (bout.chevauchement) derniere.chevauchement = true;
+      if (bout.voixSecondaire !== undefined && derniere.voixSecondaire === undefined) {
+        derniere.voixSecondaire = bout.voixSecondaire;
+      }
     } else {
       phrases.push({ ...bout });
     }
@@ -108,6 +112,8 @@ export function decouperEnPhrases(segments) {
       const duree = ((segment.fin - segment.debut) * partie.length) / longueurTotale;
       const bout = { debut: instant, fin: instant + duree, texte: partie };
       if (segment.intervenant !== undefined) bout.intervenant = segment.intervenant;
+      if (segment.chevauchement) bout.chevauchement = true;
+      if (segment.voixSecondaire !== undefined) bout.voixSecondaire = segment.voixSecondaire;
       resultat.push(bout);
       instant += duree;
     }
@@ -151,6 +157,20 @@ export function retirerBoucles(texte) {
   const mot = "[\\p{L}\\p{N}'’-]+";
   const motif = new RegExp(`(${mot}(?:\\s+${mot}){0,3}?)(?:[\\s,.;:…!?-]+\\1){3,}`, "giu");
   return texte.replace(motif, "$1");
+}
+
+// Détecte si Whisper s'est bloqué sur un morceau difficile (boucle, texte anormalement
+// répétitif ou débit irréaliste), afin de déclencher une relance ciblée.
+export function estSortieSuspecte(texte, duree) {
+  if (!texte || !texte.trim()) return false;
+  const propre = texte.trim();
+  if (retirerBoucles(propre).length < propre.length * 0.85) return true;
+
+  const norm = normaliser(propre);
+  const mots = norm ? norm.split(" ") : [];
+  if (mots.length >= 12 && new Set(mots).size / mots.length < 0.35) return true;
+  if (duree >= 2 && propre.length / duree > 45) return true;
+  return false;
 }
 
 // Met un texte en minuscules sans ponctuation, pour comparer

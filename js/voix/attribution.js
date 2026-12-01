@@ -24,7 +24,7 @@ export function attribuerIntervenants(segments, tours, nomsInitiaux = null) {
 
   const phrases = decouperEnPhrases(segments);
   const decoupes = phrases.flatMap((s) => decouperSurChangementVoix(s, valides));
-  const attribues = decoupes.map((s) => ({ ...s, intervenant: voixPrincipale(s, valides) }));
+  const attribues = decoupes.map((s) => ({ ...s, ...analyserVoixSegment(s, valides) }));
 
   // Renumérote dans l'ordre d'apparition dans le texte (1er qui parle = indice 0)
   const correspondance = new Map();
@@ -45,6 +45,12 @@ export function attribuerIntervenants(segments, tours, nomsInitiaux = null) {
       }
     }
     s.intervenant = correspondance.get(ancien);
+  }
+  for (const s of attribues) {
+    if (s.voixSecondaire !== undefined) {
+      if (correspondance.has(s.voixSecondaire)) s.voixSecondaire = correspondance.get(s.voixSecondaire);
+      else delete s.voixSecondaire;
+    }
   }
   return { segments: attribues, nombre: correspondance.size, noms };
 }
@@ -111,15 +117,21 @@ function decouperSurChangementVoix(segment, tours) {
 }
 
 // Voix qui parle le plus longtemps entre s.debut et s.fin
-// (à défaut, la voix la plus proche dans le temps)
-function voixPrincipale(s, tours) {
+// (signale aussi un éventuel chevauchement si une 2e voix parle >= 0,4 s et >= 30 % du temps)
+function analyserVoixSegment(s, tours) {
   const durees = new Map();
   for (const t of tours) {
     const commun = Math.min(s.fin, t.fin) - Math.max(s.debut, t.debut);
     if (commun > 0) durees.set(t.intervenant, (durees.get(t.intervenant) || 0) + commun);
   }
   if (durees.size > 0) {
-    return [...durees.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const triees = [...durees.entries()].sort((a, b) => b[1] - a[1]);
+    const [principal, dureePrincipale] = triees[0];
+    const secondaire = triees[1];
+    if (secondaire && secondaire[1] >= 0.4 && secondaire[1] >= 0.3 * dureePrincipale) {
+      return { intervenant: principal, chevauchement: true, voixSecondaire: secondaire[0] };
+    }
+    return { intervenant: principal };
   }
   let plusProche = tours[0];
   let ecartMin = Infinity;
@@ -130,5 +142,5 @@ function voixPrincipale(s, tours) {
       plusProche = t;
     }
   }
-  return plusProche.intervenant;
+  return { intervenant: plusProche.intervenant };
 }

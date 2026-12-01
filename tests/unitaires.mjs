@@ -29,6 +29,7 @@ import {
   decouperEnPhrases,
   regrouperEnPhrases,
   retirerBoucles,
+  estSortieSuspecte,
 } from "../js/transcription/assemblage.js";
 import { decouperEnMorceaux, decouperSelonTours, volumeMoyen, estSilencieux } from "../js/audio/decoupage.js";
 import {
@@ -46,6 +47,8 @@ import {
   compterOccurrences,
   remplacerDansPhrases,
   normaliserTranscriptionImportee,
+  analyserCorrections,
+  appliquerCorrectionsAuto,
 } from "../js/outils/edition-texte.js";
 import { extensionPourMime } from "../js/audio/enregistreur.js";
 import {
@@ -217,6 +220,8 @@ describe("Assemblage du texte (js/transcription/assemblage.js)", () => {
     assert.equal(retirerBoucles("bon, bon, bon, bon, bon"), "bon");
     assert.equal(retirerBoucles("et puis et puis et puis et puis voilà"), "et puis voilà");
     assert.equal(retirerBoucles("oui oui ça marche"), "oui oui ça marche");
+    assert.equal(estSortieSuspecte("oui, oui, oui, oui, oui, oui", 4), true);
+    assert.equal(estSortieSuspecte("Bonjour tout le monde, comment allez-vous ?", 4), false);
   });
 
   it("retire les phrases inventées, le chevauchement et les mots répétés à la jonction", () => {
@@ -416,6 +421,24 @@ describe("Reconnaissance des intervenants (js/voix/)", () => {
     assert.equal(attribues[1].intervenant, 1);
     assert.deepEqual(noms, ["Bob", "Alice"]);
   });
+
+  it("signale les voix simultanées quand une seconde personne parle en même temps", () => {
+    const segments = [
+      { debut: 0, fin: 3.0, texte: "Oui mais attention au dragon !" },
+      { debut: 3.2, fin: 5.0, texte: "Je lance mon sort !" },
+    ];
+    const tours = [
+      { debut: 0, fin: 2.5, intervenant: 0 },
+      { debut: 1.0, fin: 2.2, intervenant: 1 }, // 1,2 s >= 0,4 s et >= 30 % de 2,5 s
+      { debut: 3.2, fin: 5.0, intervenant: 1 },
+    ];
+    const { segments: attribues } = attribuerIntervenants(segments, tours, ["Alice", "Bob"]);
+    assert.equal(attribues[0].intervenant, 0);
+    assert.equal(attribues[0].chevauchement, true);
+    assert.equal(attribues[0].voixSecondaire, 1);
+    assert.equal(attribues[1].intervenant, 1);
+    assert.equal(attribues[1].chevauchement, undefined);
+  });
 });
 
 // ------------------------------------------------------------
@@ -538,6 +561,22 @@ describe("Édition et sauvegarde (js/outils/edition-texte.js)", () => {
     assert.equal(propre.phrases.length, 1);
     assert.equal(propre.phrases[0].texte, "Bonjour !");
     assert.deepEqual(propre.intervenants, [{ nom: "Maître du jeu" }]);
+  });
+
+  it("analyse et applique les corrections automatiques en respectant les mots entiers", () => {
+    const regles = analyserCorrections("des 20 -> d20\nDantioc => Dantioch\n\ninvalide\n");
+    assert.deepEqual(regles, [
+      { de: "des 20", vers: "d20" },
+      { de: "Dantioc", vers: "Dantioch" },
+    ]);
+    const phrases = [
+      { texte: "Lance un des 20 pour dantioc, pas pour Dantioch." },
+      { texte: "Des 200 pièces d'or." }, // ne doit pas toucher « Des 200 »
+    ];
+    const nb = appliquerCorrectionsAuto(phrases, regles);
+    assert.equal(nb, 2);
+    assert.equal(phrases[0].texte, "Lance un d20 pour Dantioch, pas pour Dantioch.");
+    assert.equal(phrases[1].texte, "Des 200 pièces d'or.");
   });
 
   it("choisit la bonne extension de fichier pour un enregistrement micro", () => {

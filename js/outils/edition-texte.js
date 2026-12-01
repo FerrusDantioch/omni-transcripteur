@@ -31,6 +31,14 @@ export function fusionnerIntervenants(transcription, source, cible) {
   for (const phrase of transcription.phrases || []) {
     const actuel = phrase.intervenant ?? 0;
     if (actuel > source) phrase.intervenant = actuel - 1;
+    if (phrase.voixSecondaire !== undefined) {
+      if (phrase.voixSecondaire === source) phrase.voixSecondaire = cible;
+      else if (phrase.voixSecondaire > source) phrase.voixSecondaire -= 1;
+      if (phrase.voixSecondaire === phrase.intervenant) {
+        delete phrase.chevauchement;
+        delete phrase.voixSecondaire;
+      }
+    }
   }
 
   return cible > source ? cible - 1 : cible;
@@ -113,6 +121,12 @@ export function normaliserTranscriptionImportee(brut) {
     if (Number.isInteger(p.intervenant) && p.intervenant >= 0) {
       phrase.intervenant = p.intervenant;
     }
+    if (p.chevauchement === true) {
+      phrase.chevauchement = true;
+      if (Number.isInteger(p.voixSecondaire) && p.voixSecondaire >= 0) {
+        phrase.voixSecondaire = p.voixSecondaire;
+      }
+    }
     phrases.push(phrase);
   }
   if (phrases.length === 0) return null;
@@ -137,4 +151,55 @@ export function normaliserTranscriptionImportee(brut) {
   }
 
   return propre;
+}
+
+/**
+ * Lit un texte de règles (« ancien -> nouveau », un par ligne).
+ * Accepte aussi « => » ou « = ». Limité à 100 règles.
+ * @param {string} texte
+ * @returns {Array<{de: string, vers: string}>}
+ */
+export function analyserCorrections(texte) {
+  if (!texte || typeof texte !== "string") return [];
+  const regles = [];
+  for (const ligne of texte.split(/\r?\n/)) {
+    const m = /^\s*(.+?)\s*(?:->|=>|=)\s*(.*?)\s*$/.exec(ligne);
+    if (!m) continue;
+    const de = m[1].trim();
+    const vers = m[2].trim();
+    if (!de) continue;
+    regles.push({ de, vers });
+    if (regles.length >= 100) break;
+  }
+  return regles;
+}
+
+/**
+ * Applique une liste de règles de remplacement sur les phrases (insensible à la casse).
+ * @param {Array<{texte: string}>} phrases
+ * @param {Array<{de: string, vers: string}>} regles
+ * @returns {number} nombre total de remplacements effectués
+ */
+export function appliquerCorrectionsAuto(phrases, regles) {
+  if (!Array.isArray(phrases) || !Array.isArray(regles) || regles.length === 0) return 0;
+  let total = 0;
+  for (const { de, vers } of regles) {
+    if (!de) continue;
+    const debutMot = /^[\p{L}\p{N}]/u.test(de) ? "(?<![\\p{L}\\p{N}])" : "";
+    const finMot = /[\p{L}\p{N}]$/u.test(de) ? "(?![\\p{L}\\p{N}])" : "";
+    const motif = new RegExp(`${debutMot}${echapperMotif(de)}${finMot}`, "giu");
+    for (const p of phrases) {
+      if (!p?.texte) continue;
+      let nb = 0;
+      const apres = p.texte.replace(motif, () => {
+        nb += 1;
+        return vers;
+      });
+      if (nb > 0) {
+        p.texte = apres;
+        total += nb;
+      }
+    }
+  }
+  return total;
 }

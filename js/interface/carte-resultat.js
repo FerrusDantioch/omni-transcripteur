@@ -24,6 +24,7 @@ import {
   nomIntervenant,
   couleurIntervenant,
   creerPastille,
+  creerBadgeChevauchement,
   creerLegende,
   majCompteursLegende,
   creerLigneCorrigible,
@@ -37,8 +38,9 @@ const $ = (id) => document.getElementById(id);
  * @param {object} options
  * @param {(transcription:object) => Promise<void>} options.surModification
  *        appelée après un renommage, une fusion ou une correction (pour l'enregistrer)
+ * @param {((transcription:object) => number)|null} [options.surCorrectionsAuto]
  */
-export function creerCarteResultat({ surModification }) {
+export function creerCarteResultat({ surModification, surCorrectionsAuto = null }) {
   const carte = $("carte-resultat");
   const titre = $("resultat-titre");
   const infos = $("resultat-infos");
@@ -53,6 +55,7 @@ export function creerCarteResultat({ surModification }) {
   const caseCasse = $("recherche-casse");
   const champRemplacement = $("champ-remplacement");
   const boutonRemplacerTout = $("bouton-remplacer-tout");
+  const boutonAppliquerCorrections = $("bouton-appliquer-corrections");
   const zoneTexte = $("resultat-texte");
   const boutonCopier = $("bouton-copier");
   const boutonTelecharger = $("bouton-telecharger-txt");
@@ -188,6 +191,23 @@ export function creerCarteResultat({ surModification }) {
     await enregistrer(`✓ ${nb} remplacement${nb > 1 ? "s" : ""} effectué${nb > 1 ? "s" : ""}.`);
   });
 
+  boutonAppliquerCorrections?.addEventListener("click", async () => {
+    const t = transcriptionAffichee;
+    if (!t || !surCorrectionsAuto) return;
+    const nb = surCorrectionsAuto(t);
+    if (nb === 0) {
+      afficherMessage(
+        message,
+        "Aucune correction appliquée (vérifie tes règles dans « Noms propres & vocabulaire »).",
+        "info"
+      );
+      return;
+    }
+    dessinerTexte();
+    majRecherche();
+    await enregistrer(`✓ ${nb} correction${nb > 1 ? "s" : ""} automatique${nb > 1 ? "s" : ""} appliquée${nb > 1 ? "s" : ""}.`);
+  });
+
   function majRecherche() {
     const t = transcriptionAffichee;
     const terme = champRecherche.value;
@@ -258,7 +278,7 @@ export function creerCarteResultat({ surModification }) {
     } else if (avecIntervenants(t)) {
       lignes = creerBlocs(t, visibles.map((v) => v.phrase));
     } else {
-      lignes = visibles.map(({ phrase }) => creerLigne(phrase));
+      lignes = visibles.map(({ phrase }) => creerLigne(t, phrase));
     }
 
     if (lignes.length === 0) {
@@ -437,12 +457,13 @@ function avecIntervenants(t) {
   return Array.isArray(t.intervenants) && t.intervenants.length > 0;
 }
 
-// Une phrase : [00:12] Texte
-function creerLigne(phrase) {
+// Une phrase : [00:12] Texte (+ badge éventuel de voix simultanées)
+function creerLigne(t, phrase) {
   const ligne = document.createElement("p");
   const heure = document.createElement("time");
   heure.textContent = formaterHorodatage(phrase.debut);
   ligne.append(heure, " ", phrase.texte);
+  if (phrase.chevauchement) ligne.append(creerBadgeChevauchement(t, phrase));
   return ligne;
 }
 
@@ -464,6 +485,10 @@ function creerLigneEditable(t, phrase, index, surModifier) {
     entete.append(creerPastille(), nomIntervenant(t, phrase.intervenant ?? 0), " · ", heure);
   } else {
     entete.append(heure);
+  }
+
+  if (phrase.chevauchement) {
+    entete.append(" ", creerBadgeChevauchement(t, phrase));
   }
 
   const champ = document.createElement("textarea");
@@ -497,7 +522,7 @@ function creerBlocs(t, phrases = t.phrases) {
       blocs.push(bloc);
       courant = { intervenant: phrase.intervenant, bloc };
     }
-    courant.bloc.append(creerLigne(phrase));
+    courant.bloc.append(creerLigne(t, phrase));
   }
   return blocs;
 }

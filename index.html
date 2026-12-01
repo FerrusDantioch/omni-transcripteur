@@ -161,6 +161,19 @@
               Aide la reconnaissance vocale à bien orthographier les prénoms et mots rares.
               Conservé d'une session à l'autre.
             </p>
+            <label class="etiquette" for="champ-corrections">
+              Corrections automatiques (une règle par ligne)
+            </label>
+            <textarea
+              id="champ-corrections"
+              class="champ-phrase"
+              rows="2"
+              maxlength="2000"
+              placeholder="Ex. :&#10;des 20 -> d20&#10;Dantioc -> Dantioch"
+            ></textarea>
+            <p class="petit">
+              Appliqué automatiquement à la fin de chaque transcription (format : <code>mot erroné -&gt; bon mot</code>).
+            </p>
           </details>
 
           <div class="boutons">
@@ -538,9 +551,12 @@
           </div>
           <label class="etiquette" for="champ-remplacement">Remplacer par</label>
           <input type="text" id="champ-remplacement" class="champ-texte" placeholder="Nouveau texte…" />
-          <div class="boutons">
+          <div class="boutons boutons--ligne">
             <button type="button" class="bouton bouton--petit" id="bouton-remplacer-tout" disabled>
               🔁 Remplacer tout
+            </button>
+            <button type="button" class="bouton bouton--petit bouton--discret" id="bouton-appliquer-corrections">
+              ✨ Appliquer mes corrections auto
             </button>
           </div>
         </div>

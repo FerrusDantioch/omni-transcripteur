@@ -68,6 +68,7 @@ export function lireReglages() {
       ? enregistres.langue
       : LANGUE_PAR_DEFAUT,
     lexique: typeof enregistres.lexique === "string" ? enregistres.lexique.slice(0, 300) : "",
+    correctionsAuto: typeof enregistres.correctionsAuto === "string" ? enregistres.correctionsAuto.slice(0, 2000) : "",
     utiliserProfils: enregistres.utiliserProfils !== false,
   };
 }

@@ -20,6 +20,7 @@ import {
 } from "./telechargement-reprise.js";
 import { codeErreur } from "./erreurs.js";
 import { compressionPourQualite } from "../config.js";
+import { estSortieSuspecte } from "./assemblage.js";
 import {
   fichiersModelesVoix,
   chargerModelesVoix,
@@ -239,6 +240,26 @@ async function transcrire({ id, audio, langue, prompt = "", decodageSoigne = fal
   let sortie;
   try {
     sortie = await appelerWhisper(audio, langue, duree, { prompt, decodageSoigne });
+    // Repli ciblé sur ce seul morceau s'il contient une boucle ou une anomalie manifeste
+    if (estSortieSuspecte(sortie?.text || "", duree)) {
+      try {
+        const relance = await transcripteur(audio, {
+          language: langue,
+          task: "transcribe",
+          return_timestamps: true,
+          no_repeat_ngram_size: 6,
+          do_sample: true,
+          temperature: 0.25,
+          num_beams: 1,
+          max_new_tokens: Math.min(400, Math.ceil(duree * 8) + 25),
+        });
+        if (relance?.text?.trim() && !estSortieSuspecte(relance.text, duree)) {
+          sortie = relance;
+        }
+      } catch {
+        // On conserve la sortie initiale si la relance échoue
+      }
+    }
   } catch (erreur) {
     // Whisper n'a produit aucun mot pour ce morceau (bruit, musique…) :
     // la bibliothèque plante au lieu de renvoyer un texte vide. On l'ignore.

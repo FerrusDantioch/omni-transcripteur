@@ -20,6 +20,7 @@ import { decoderAudio } from "./audio/decoder-audio.js";
 import { pretraiterAudio } from "./audio/pretraitement.js";
 import { Enregistreur, extensionPourMime } from "./audio/enregistreur.js";
 import { garderEcranAllume, laisserEcranSEteindre } from "./outils/anti-veille.js";
+import { analyserCorrections, appliquerCorrectionsAuto } from "./outils/edition-texte.js";
 import { formaterDate, formaterDuree, formaterTaille, nomDeFichier } from "./outils/format.js";
 import { creerCarteModele } from "./interface/carte-modele.js";
 import { creerCarteTranscription } from "./interface/carte-transcription.js";
@@ -192,6 +193,7 @@ function changerEtat(nouvelEtat) {
   interfaceReglages.activer(reglagesModifiables);
   zoneIntervenants.activer(!occupe);
   if (champLexique) champLexique.disabled = occupe;
+  if (champCorrections) champCorrections.disabled = occupe;
   carteJdr.activer(!occupe);
   carteProfils?.activer(!occupe);
   listeCaptures.activer(!occupe);
@@ -266,7 +268,7 @@ function telechargerModelesVoix() {
     .catch((erreur) => zoneIntervenants.afficherErreur(erreur.code ?? codeErreur(erreur)));
 }
 
-// Champ facultatif « Noms propres & vocabulaire (JDR) »
+// Champ facultatif « Noms propres & vocabulaire (JDR) » et « Corrections automatiques »
 const champLexique = document.getElementById("champ-lexique");
 if (champLexique) {
   champLexique.value = reglages.lexique;
@@ -275,6 +277,21 @@ if (champLexique) {
   };
   champLexique.addEventListener("input", sauvegarderLexique);
   champLexique.addEventListener("change", sauvegarderLexique);
+}
+
+const champCorrections = document.getElementById("champ-corrections");
+if (champCorrections) {
+  champCorrections.value = reglages.correctionsAuto;
+  const sauvegarderCorrections = () => {
+    reglages = enregistrerReglages({ correctionsAuto: champCorrections.value.slice(0, 2000) });
+  };
+  champCorrections.addEventListener("input", sauvegarderCorrections);
+  champCorrections.addEventListener("change", sauvegarderCorrections);
+}
+
+function appliquerReglesCorrections(phrases) {
+  const regles = analyserCorrections(reglages.correctionsAuto);
+  return appliquerCorrectionsAuto(phrases, regles);
 }
 
 // ---------------------------------------------------------------
@@ -322,6 +339,7 @@ const carteResultat = creerCarteResultat({
   surModification: async (transcription) => {
     if (transcription.id !== undefined) await mettreAJourTranscription(transcription);
   },
+  surCorrectionsAuto: (transcription) => appliquerReglesCorrections(transcription.phrases),
 });
 
 const carteHistorique = creerCarteHistorique({
@@ -543,6 +561,7 @@ async function traiterAudio(fichierAudio, { titre, source }) {
     }
 
     transcription.phrases = regrouperEnPhrases(segmentsFinaux);
+    appliquerReglesCorrections(transcription.phrases);
     transcription.interrompue = interrompue;
 
     await sauvegarder(transcription);
@@ -666,6 +685,7 @@ async function traiterCapture(fiche) {
     }
 
     transcription.phrases = resultat.phrases;
+    appliquerReglesCorrections(transcription.phrases);
     transcription.intervenants = resultat.intervenants;
     await sauvegarder(transcription);
     // La capture garde le lien vers son texte ; l'avancement n'est plus utile

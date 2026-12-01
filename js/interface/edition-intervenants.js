@@ -156,9 +156,24 @@ export function creerLigneCorrigible(t, phrase, indexPhrase, surChanger) {
   const heure = document.createElement("time");
   heure.textContent = formaterHorodatage(phrase.debut);
   texte.append(heure, " ", phrase.texte);
+  if (phrase.chevauchement) {
+    texte.append(creerBadgeChevauchement(t, phrase));
+  }
 
   ligne.append(choix, texte);
   return ligne;
+}
+
+export function creerBadgeChevauchement(t, phrase) {
+  const badge = document.createElement("span");
+  badge.className = "badge-chevauchement";
+  badge.textContent = "👥 Voix simultanées";
+  if (phrase.voixSecondaire !== undefined) {
+    badge.title = `Autre voix entendue en même temps : ${nomIntervenant(t, phrase.voixSecondaire)}`;
+  } else {
+    badge.title = "Deux personnes parlaient en même temps sur ce passage.";
+  }
+  return badge;
 }
 
 /**
