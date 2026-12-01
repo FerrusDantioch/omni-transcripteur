@@ -183,6 +183,17 @@ export function normaliserTranscriptionImportee(brut) {
       }));
   }
 
+  if (Array.isArray(brut.marqueurs) && brut.marqueurs.length > 0) {
+    const marqueurs = brut.marqueurs
+      .filter((m) => m && typeof m === "object" && Number.isFinite(m.instant) && m.instant >= 0)
+      .map((m) => ({
+        instant: m.instant,
+        libelle:
+          typeof m.libelle === "string" && m.libelle.trim() ? m.libelle.trim().slice(0, 60) : "Moment clé",
+      }));
+    if (marqueurs.length > 0) propre.marqueurs = marqueurs;
+  }
+
   return propre;
 }
 

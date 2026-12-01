@@ -43,11 +43,25 @@ export function decrireTranscription(t) {
  */
 export function enTexteBrut(transcription, { avecEntete = false, avecHorodatages = true } = {}) {
   const voix = avecIntervenants(transcription);
-  const lignes = (transcription.phrases || []).map((p) => {
+  const marqueurs = trierMarqueurs(transcription.marqueurs);
+  const phrases = transcription.phrases || [];
+  const lignes = [];
+  let idxM = 0;
+
+  for (const p of phrases) {
+    while (idxM < marqueurs.length && marqueurs[idxM].instant <= (p.debut ?? 0)) {
+      const m = marqueurs[idxM++];
+      lignes.push(`${avecHorodatages ? `[${formaterHorodatage(m.instant)}] ` : ""}📌 ${m.libelle}`);
+    }
     const heure = avecHorodatages ? `[${formaterHorodatage(p.debut)}] ` : "";
     const qui = voix ? `${nomIntervenant(transcription, p.intervenant ?? 0)} : ` : "";
-    return `${heure}${qui}${p.texte}`;
-  });
+    lignes.push(`${heure}${qui}${p.texte}`);
+  }
+  while (idxM < marqueurs.length) {
+    const m = marqueurs[idxM++];
+    lignes.push(`${avecHorodatages ? `[${formaterHorodatage(m.instant)}] ` : ""}📌 ${m.libelle}`);
+  }
+
   if (!avecEntete) return lignes.join("\n");
   return [transcription.titre, decrireTranscription(transcription), "", ...lignes, ""].join("\n");
 }
@@ -59,12 +73,37 @@ export function enTexteBrut(transcription, { avecEntete = false, avecHorodatages
  */
 export function enMarkdown(transcription, { avecHorodatages = true } = {}) {
   const sorties = [`# ${transcription.titre}`, "", `*${decrireTranscription(transcription)}*`, ""];
+  const marqueurs = trierMarqueurs(transcription.marqueurs);
   const phrases = transcription.phrases || [];
+
+  if (marqueurs.length > 0) {
+    sorties.push("## Moments clés", "");
+    for (const m of marqueurs) {
+      sorties.push(`- **${formaterHorodatage(m.instant)}** — ${m.libelle}`);
+    }
+    sorties.push("");
+  }
+
+  let idxM = 0;
+  const viderMarqueursJusqua = (instantMax, sautAvant = false) => {
+    while (idxM < marqueurs.length && marqueurs[idxM].instant <= instantMax) {
+      if (sautAvant) {
+        sorties.push("");
+        sautAvant = false;
+      }
+      const m = marqueurs[idxM++];
+      sorties.push(`> 📌 **${formaterHorodatage(m.instant)}** — ${m.libelle}`, "");
+    }
+  };
 
   if (avecIntervenants(transcription)) {
     let courant = null;
     for (const p of phrases) {
       const idx = p.intervenant ?? 0;
+      if (idxM < marqueurs.length && marqueurs[idxM].instant <= (p.debut ?? 0)) {
+        viderMarqueursJusqua(p.debut ?? 0, Boolean(courant));
+        courant = null;
+      }
       if (!courant || courant.intervenant !== idx) {
         if (courant) sorties.push("");
         const heure = avecHorodatages ? ` *(${formaterHorodatage(p.debut)})*` : "";
@@ -73,15 +112,26 @@ export function enMarkdown(transcription, { avecHorodatages = true } = {}) {
       }
       sorties.push(p.texte);
     }
-    sorties.push("");
+    if (courant) sorties.push("");
+    viderMarqueursJusqua(Infinity, false);
+    if (sorties.at(-1) !== "") sorties.push("");
     return sorties.join("\n");
   }
 
   for (const p of phrases) {
+    viderMarqueursJusqua(p.debut ?? 0, false);
     const heure = avecHorodatages ? `**[${formaterHorodatage(p.debut)}]** ` : "";
     sorties.push(`${heure}${p.texte}`, "");
   }
+  viderMarqueursJusqua(Infinity, false);
   return sorties.join("\n");
+}
+
+function trierMarqueurs(marqueurs) {
+  if (!Array.isArray(marqueurs) || marqueurs.length === 0) return [];
+  return [...marqueurs]
+    .filter((m) => m && Number.isFinite(m.instant))
+    .sort((a, b) => a.instant - b.instant);
 }
 
 /**

@@ -145,6 +145,25 @@
             <p id="voix-avertissement" class="message" data-type="erreur" hidden></p>
           </div>
 
+          <div id="bloc-tables" class="barre-table">
+            <label class="etiquette" for="choix-table">Table / Campagne (préréglages)</label>
+            <div class="barre-table__ligne">
+              <select id="choix-table" class="liste-deroulante">
+                <option value="">Aucune table sélectionnée</option>
+              </select>
+              <button type="button" class="bouton bouton--petit" id="bouton-sauver-table" title="Enregistrer les réglages actuels dans cette table">
+                💾
+              </button>
+              <button type="button" class="bouton bouton--petit" id="bouton-nouvelle-table" title="Créer une nouvelle table avec ces réglages">
+                ➕
+              </button>
+              <button type="button" class="bouton bouton--petit bouton--discret" id="bouton-supprimer-table" title="Supprimer la table sélectionnée" disabled>
+                🗑️
+              </button>
+            </div>
+            <p id="table-message" class="petit" role="status"></p>
+          </div>
+
           <details class="conseils" id="bloc-lexique">
             <summary>📖 Noms propres &amp; vocabulaire (optionnel)</summary>
             <label class="etiquette" for="champ-lexique">
@@ -212,6 +231,22 @@
             <label for="micro-niveau">🎙️ Niveau du micro</label>
             <progress id="micro-niveau" class="niveau__barre" max="100" value="0"></progress>
             <p id="micro-niveau-etat" class="petit">En écoute…</p>
+          </div>
+          <div id="zone-marqueur-micro" class="zone-marqueur">
+            <label class="etiquette" for="champ-marqueur-micro">Moment clé (optionnel)</label>
+            <div class="zone-marqueur__ligne">
+              <input
+                type="text"
+                id="champ-marqueur-micro"
+                class="champ-texte"
+                maxlength="60"
+                placeholder="Ex. : Début du combat, Indice…"
+              />
+              <button type="button" class="bouton bouton--petit" id="bouton-marqueur-micro">
+                📌 Marquer
+              </button>
+            </div>
+            <p id="marqueur-micro-info" class="petit" role="status"></p>
           </div>
           <div class="boutons">
             <button type="button" class="bouton bouton--principal" id="bouton-arreter-enregistrement">
@@ -425,6 +460,22 @@
               <p id="niveau-autres-etat" class="petit"></p>
             </div>
             <p id="capture-taille" class="petit"></p>
+            <div id="zone-marqueur-capture" class="zone-marqueur">
+              <label class="etiquette" for="champ-marqueur-capture">Moment clé (optionnel)</label>
+              <div class="zone-marqueur__ligne">
+                <input
+                  type="text"
+                  id="champ-marqueur-capture"
+                  class="champ-texte"
+                  maxlength="60"
+                  placeholder="Ex. : Arrivée du boss, Révélation…"
+                />
+                <button type="button" class="bouton bouton--petit" id="bouton-marqueur-capture">
+                  📌 Marquer
+                </button>
+              </div>
+              <p id="marqueur-capture-info" class="petit" role="status"></p>
+            </div>
             <p id="capture-alerte" class="message" role="status" hidden></p>
             <div class="boutons">
               <button type="button" class="bouton" id="bouton-reprendre-partage" hidden>
@@ -590,6 +641,7 @@
             </button>
           </div>
         </div>
+        <div id="resultat-marqueurs" class="liste-marqueurs" hidden></div>
         <div id="resultat-texte" class="texte-transcrit"></div>
         <div class="boutons boutons--ligne">
           <button type="button" class="bouton" id="bouton-copier">📋 Copier</button>

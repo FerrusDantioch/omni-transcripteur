@@ -65,6 +65,7 @@ export function creerCarteResultat({
   const champRemplacement = $("champ-remplacement");
   const boutonRemplacerTout = $("bouton-remplacer-tout");
   const boutonAppliquerCorrections = $("bouton-appliquer-corrections");
+  const zoneMarqueurs = $("resultat-marqueurs");
   const zoneTexte = $("resultat-texte");
   const boutonCopier = $("bouton-copier");
   const boutonTelecharger = $("bouton-telecharger-txt");
@@ -299,6 +300,10 @@ export function creerCarteResultat({
     boutonExports.setAttribute("aria-expanded", "false");
     zoneTexte.replaceChildren();
     zoneIntervenants.replaceChildren();
+    if (zoneMarqueurs) {
+      zoneMarqueurs.replaceChildren();
+      zoneMarqueurs.hidden = true;
+    }
     barreOutils.hidden = true;
     carte.hidden = true;
   }
@@ -338,7 +343,11 @@ export function creerCarteResultat({
     } else if (avecIntervenants(t)) {
       lignes = creerBlocs(t, visibles.map((v) => v.phrase), (phrase) => creerBoutonEcoute(t, phrase));
     } else {
-      lignes = visibles.map(({ phrase }) => creerLigne(t, phrase, creerBoutonEcoute(t, phrase)));
+      lignes = entrelacerMarqueurs(
+        visibles.map(({ phrase }) => creerLigne(t, phrase, creerBoutonEcoute(t, phrase))),
+        t.marqueurs,
+        visibles.map((v) => v.phrase)
+      );
     }
 
     if (lignes.length === 0) {
@@ -400,6 +409,7 @@ export function creerCarteResultat({
     boutonEditerTexte.textContent = enEditionTexte ? "✓ Terminer la modification" : "✏️ Modifier le texte";
     if (!outilsVisibles) fermerRecherche();
 
+    afficherMarqueurs(transcription);
     dessinerTexte();
     if (!zoneRecherche.hidden) majRecherche();
 
@@ -431,6 +441,47 @@ export function creerCarteResultat({
       console.error(erreur);
       afficherMessage(message, "Impossible de mémoriser cette voix pour le moment.", "erreur");
     }
+  }
+
+  function afficherMarqueurs(t) {
+    if (!zoneMarqueurs) return;
+    const liste = Array.isArray(t?.marqueurs)
+      ? [...t.marqueurs].filter((m) => Number.isFinite(m?.instant)).sort((a, b) => a.instant - b.instant)
+      : [];
+    if (liste.length === 0) {
+      zoneMarqueurs.hidden = true;
+      zoneMarqueurs.replaceChildren();
+      return;
+    }
+    zoneMarqueurs.hidden = false;
+    zoneMarqueurs.replaceChildren(
+      ...liste.map((m) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pilule-marqueur";
+        btn.textContent = `📌 ${formaterHorodatage(m.instant)} · ${m.libelle}`;
+        btn.addEventListener("click", () => allerAInstant(m.instant));
+        return btn;
+      })
+    );
+  }
+
+  function allerAInstant(instant) {
+    const candidats = [...zoneTexte.querySelectorAll("[data-debut]")];
+    if (candidats.length === 0) return;
+    let cible = candidats[0];
+    let meilleurEcart = Infinity;
+    for (const el of candidats) {
+      const d = Number(el.dataset.debut);
+      const ecart = Math.abs(d - instant);
+      if (ecart < meilleurEcart) {
+        meilleurEcart = ecart;
+        cible = el;
+      }
+      if (d >= instant) break;
+    }
+    const reduire = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    cible.scrollIntoView({ behavior: reduire ? "auto" : "smooth", block: "center" });
   }
 
   // Renomme un intervenant : le nom change partout (il n'est rangé qu'à un endroit)
@@ -540,6 +591,7 @@ function avecIntervenants(t) {
 // Une phrase : [▶️] [00:12] Texte (+ badge éventuel de voix simultanées)
 function creerLigne(t, phrase, boutonEcoute = null) {
   const ligne = document.createElement("p");
+  ligne.dataset.debut = String(phrase.debut ?? 0);
   const heure = document.createElement("time");
   heure.textContent = formaterHorodatage(phrase.debut);
   if (boutonEcoute) ligne.append(boutonEcoute, " ", heure, " ", phrase.texte);
@@ -552,6 +604,7 @@ function creerLigne(t, phrase, boutonEcoute = null) {
 function creerLigneEditable(t, phrase, index, surModifier, boutonEcoute = null) {
   const ligne = document.createElement("div");
   ligne.className = "ligne-editable";
+  ligne.dataset.debut = String(phrase.debut ?? 0);
   const avecVoix = avecIntervenants(t);
   if (avecVoix) ligne.style.setProperty("--couleur-voix", couleurIntervenant(phrase.intervenant));
 
@@ -590,9 +643,18 @@ function creerLigneEditable(t, phrase, index, surModifier, boutonEcoute = null) 
 // Regroupe les phrases consécutives d'un même intervenant dans un bloc.
 // Chaque bloc a une couleur ET le nom écrit (pour ne pas dépendre de la couleur seule).
 function creerBlocs(t, phrases = t.phrases, creerEcoute = () => null) {
+  const marqueurs = Array.isArray(t.marqueurs)
+    ? [...t.marqueurs].filter((m) => Number.isFinite(m?.instant)).sort((a, b) => a.instant - b.instant)
+    : [];
+  let idxM = 0;
   const blocs = [];
   let courant = null;
+
   for (const phrase of phrases) {
+    while (idxM < marqueurs.length && marqueurs[idxM].instant <= (phrase.debut ?? 0)) {
+      blocs.push(creerBandeauMarqueur(marqueurs[idxM++]));
+      courant = null;
+    }
     if (!courant || courant.intervenant !== phrase.intervenant) {
       const bloc = document.createElement("div");
       bloc.className = "bloc-voix";
@@ -606,5 +668,32 @@ function creerBlocs(t, phrases = t.phrases, creerEcoute = () => null) {
     }
     courant.bloc.append(creerLigne(t, phrase, creerEcoute(phrase)));
   }
+  while (idxM < marqueurs.length) blocs.push(creerBandeauMarqueur(marqueurs[idxM++]));
   return blocs;
+}
+
+function entrelacerMarqueurs(lignes, marqueursBruts, phrases) {
+  const marqueurs = Array.isArray(marqueursBruts)
+    ? [...marqueursBruts].filter((m) => Number.isFinite(m?.instant)).sort((a, b) => a.instant - b.instant)
+    : [];
+  if (marqueurs.length === 0) return lignes;
+  const resultat = [];
+  let idxM = 0;
+  for (let i = 0; i < lignes.length; i++) {
+    const d = phrases[i]?.debut ?? 0;
+    while (idxM < marqueurs.length && marqueurs[idxM].instant <= d) {
+      resultat.push(creerBandeauMarqueur(marqueurs[idxM++]));
+    }
+    resultat.push(lignes[i]);
+  }
+  while (idxM < marqueurs.length) resultat.push(creerBandeauMarqueur(marqueurs[idxM++]));
+  return resultat;
+}
+
+function creerBandeauMarqueur(m) {
+  const p = document.createElement("p");
+  p.className = "marqueur-inline";
+  p.dataset.debut = String(m.instant);
+  p.textContent = `📌 ${formaterHorodatage(m.instant)} — ${m.libelle}`;
+  return p;
 }

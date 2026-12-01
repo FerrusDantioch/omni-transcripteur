@@ -248,6 +248,21 @@ export function creerCarteProfils({ moteur, coeurs, surDebutTravail, surFinTrava
     get profilsActifs() {
       return profilsActifs();
     },
+    get tousLesProfils() {
+      return [...profils];
+    },
+    async definirProfilsActifs(ids) {
+      const cibles = new Set(ids || []);
+      for (const p of profils) {
+        const doitEtreActif = cibles.has(p.id);
+        if ((p.actif !== false) !== doitEtreActif) {
+          p.actif = doitEtreActif;
+          await mettreAJourProfil(p);
+        }
+      }
+      afficherListe();
+      surChangement?.(profilsActifs());
+    },
     rafraichir: charger,
     activer(actif) {
       majBoutons(actif);

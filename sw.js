@@ -36,6 +36,7 @@ const FICHIERS_APPLICATION = [
   "./js/stockage/historique.js",
   "./js/stockage/profils-voix.js",
   "./js/stockage/reglages.js",
+  "./js/stockage/tables.js",
   "./js/stockage/captures.js",
   "./js/audio/decoder-audio.js",
   "./js/audio/decoupage.js",

@@ -10,6 +10,7 @@ import { preparerBoutonInstallation } from "./pwa/install-button.js";
 import { recupererFichierPartage } from "./pwa/partage.js";
 import { QUALITES, LANGUES, FREQUENCE_AUDIO, nombreDeCoeurs } from "./config.js";
 import { lireReglages, enregistrerReglages } from "./stockage/reglages.js";
+import { listerTables, sauvegarderTable, supprimerTable } from "./stockage/tables.js";
 import { ajouterTranscription, mettreAJourTranscription } from "./stockage/historique.js";
 import { MoteurTranscription } from "./transcription/client-moteur.js";
 import { transcrireAudio } from "./transcription/transcrire-audio.js";
@@ -203,6 +204,10 @@ function changerEtat(nouvelEtat) {
   zoneIntervenants.activer(!occupe);
   if (champLexique) champLexique.disabled = occupe;
   if (champCorrections) champCorrections.disabled = occupe;
+  if (choixTable) choixTable.disabled = occupe;
+  if (boutonSauverTable) boutonSauverTable.disabled = occupe;
+  if (boutonNouvelleTable) boutonNouvelleTable.disabled = occupe;
+  if (boutonSupprimerTable) boutonSupprimerTable.disabled = occupe || !reglages.tableActive;
   carteJdr.activer(!occupe);
   carteProfils?.activer(!occupe);
   listeCaptures.activer(!occupe);
@@ -302,6 +307,110 @@ function appliquerReglesCorrections(phrases) {
   const regles = analyserCorrections(reglages.correctionsAuto);
   return appliquerCorrectionsAuto(phrases, regles);
 }
+
+// Préréglages « Tables / Campagnes »
+const choixTable = document.getElementById("choix-table");
+const boutonSauverTable = document.getElementById("bouton-sauver-table");
+const boutonNouvelleTable = document.getElementById("bouton-nouvelle-table");
+const boutonSupprimerTable = document.getElementById("bouton-supprimer-table");
+const messageTable = document.getElementById("table-message");
+
+function rafraichirTables() {
+  if (!choixTable) return;
+  const tables = listerTables();
+  const active = reglages.tableActive;
+  choixTable.replaceChildren(new Option("Aucune table sélectionnée", ""));
+  for (const t of tables) choixTable.add(new Option(t.nom, t.id));
+  if (tables.some((t) => t.id === active)) {
+    choixTable.value = active;
+  } else {
+    choixTable.value = "";
+    if (active) reglages = enregistrerReglages({ tableActive: "" });
+  }
+  if (boutonSupprimerTable) boutonSupprimerTable.disabled = occupe || !choixTable.value;
+}
+
+async function appliquerTable(id) {
+  const table = listerTables().find((t) => t.id === id);
+  if (!table) {
+    reglages = enregistrerReglages({ tableActive: "" });
+    if (boutonSupprimerTable) boutonSupprimerTable.disabled = true;
+    return;
+  }
+  reglages = enregistrerReglages({
+    tableActive: table.id,
+    lexique: table.lexique,
+    correctionsAuto: table.correctionsAuto,
+    nombreVoix: table.nombreVoix,
+    nombreAutres: table.nombreAutres,
+  });
+  if (champLexique) champLexique.value = table.lexique;
+  if (champCorrections) champCorrections.value = table.correctionsAuto;
+  zoneIntervenants.definirNombreVoix(table.nombreVoix);
+  carteJdr.definirNombreAutres(table.nombreAutres);
+  if (table.profilsIds?.length > 0) await carteProfils.definirProfilsActifs(table.profilsIds);
+  if (boutonSupprimerTable) boutonSupprimerTable.disabled = occupe;
+  if (messageTable) messageTable.textContent = `✓ Table « ${table.nom} » chargée.`;
+}
+
+async function enregistrerTableActuelle({ creerNouvelle = false } = {}) {
+  const tables = listerTables();
+  const existante = !creerNouvelle ? tables.find((t) => t.id === choixTable?.value) : null;
+  let id = existante?.id || "";
+  let nom = existante?.nom || "";
+
+  if (!existante) {
+    const saisi = await demanderTexte({
+      titre: "Enregistrer la table / campagne",
+      etiquette: "Nom du préréglage (ex. : Campagne Donjon, Réunion…)",
+      valeurInitiale: "",
+      maxLength: 40,
+      libelleValider: "Enregistrer",
+    });
+    if (!saisi) return;
+    nom = saisi;
+    id = "";
+  }
+
+  const enregistree = sauvegarderTable({
+    id,
+    nom,
+    lexique: reglages.lexique,
+    correctionsAuto: reglages.correctionsAuto,
+    nombreVoix: reglages.nombreVoix,
+    nombreAutres: reglages.nombreAutres,
+    profilsIds: carteProfils.profilsActifs.map((p) => p.id),
+  });
+  if (!enregistree) return;
+  reglages = enregistrerReglages({ tableActive: enregistree.id });
+  rafraichirTables();
+  if (messageTable) {
+    messageTable.textContent = existante
+      ? `✓ Table « ${enregistree.nom} » mise à jour.`
+      : `✓ Table « ${enregistree.nom} » enregistrée.`;
+  }
+}
+
+choixTable?.addEventListener("change", () => {
+  if (messageTable) messageTable.textContent = "";
+  appliquerTable(choixTable.value).catch((e) => console.error(e));
+});
+boutonSauverTable?.addEventListener("click", () => enregistrerTableActuelle({ creerNouvelle: false }));
+boutonNouvelleTable?.addEventListener("click", () => enregistrerTableActuelle({ creerNouvelle: true }));
+boutonSupprimerTable?.addEventListener("click", async () => {
+  const table = listerTables().find((t) => t.id === choixTable?.value);
+  if (!table) return;
+  const ok = await demanderConfirmation({
+    titre: "Supprimer cette table ?",
+    texte: `Supprimer le préréglage « ${table.nom} » ? Les transcriptions et profils vocaux sont conservés.`,
+    libelleConfirmer: "Supprimer",
+  });
+  if (!ok) return;
+  supprimerTable(table.id);
+  reglages = enregistrerReglages({ tableActive: "" });
+  rafraichirTables();
+  if (messageTable) messageTable.textContent = `Table « ${table.nom} » supprimée.`;
+});
 
 // ---------------------------------------------------------------
 // Mode JDR : importer une partie, ou la capturer en direct (ordinateur)
@@ -523,6 +632,7 @@ function basculerPauseEnregistrement() {
 
 async function arreterEnregistrement() {
   clearInterval(minuteurChrono);
+  const marqueurs = carteTranscription.marqueurs;
   const enregistrement = await enregistreur.arreter();
   finirTravail();
   if (!enregistrement || enregistrement.size === 0) {
@@ -534,7 +644,7 @@ async function arreterEnregistrement() {
   // l'utilisateur peut télécharger son enregistrement pour ne rien perdre.
   dernierEnregistrement = { blob: enregistrement, titre };
   carteTranscription.afficherDernierAudio(true);
-  await traiterAudio(enregistrement, { titre, source: "micro" });
+  await traiterAudio(enregistrement, { titre, source: "micro", marqueurs });
 }
 
 function annulerEnregistrement() {
@@ -575,7 +685,7 @@ async function choisirEtTraiterFichier(fichier, titre) {
 // ---------------------------------------------------------------
 // Transcription d'un audio (fichier ou enregistrement)
 // ---------------------------------------------------------------
-async function traiterAudio(fichierAudio, { titre, source }) {
+async function traiterAudio(fichierAudio, { titre, source, marqueurs = [] }) {
   commencerTravail();
   demandeArret = false;
   carteTranscription.afficherLecture();
@@ -601,6 +711,7 @@ async function traiterAudio(fichierAudio, { titre, source }) {
       langue: reglages.langue,
       qualite: reglages.qualite,
       phrases: [],
+      marqueurs: marqueurs.length > 0 ? marqueurs : undefined,
       interrompue: false,
     };
     carteResultat.afficher(transcription, { enCours: true });
@@ -748,6 +859,7 @@ async function traiterCapture(fiche) {
     langue: reglages.langue,
     qualite: reglages.qualite,
     phrases: [],
+    marqueurs: Array.isArray(fiche.marqueurs) && fiche.marqueurs.length > 0 ? fiche.marqueurs : undefined,
     intervenants: [{ nom: fiche.nomJoueur }],
     interrompue: false,
   };
@@ -950,6 +1062,7 @@ async function verifierPartage() {
   }
 }
 
+rafraichirTables();
 carteHistorique.rafraichir();
 listeCaptures.rafraichir();
 verifierModele();

@@ -18,6 +18,7 @@ import { demanderConsentement } from "./fenetre-consentement.js";
 import { demanderConfirmation } from "./fenetres.js";
 import { formaterHorodatage, formaterTaille, formaterDate, formaterDuree } from "../outils/format.js";
 import { nettoyerNomPiste } from "../capture/transcrire-multipiste.js";
+import { mettreAJourCapture } from "../stockage/captures.js";
 import { texteErreur, afficherMessage, cacherMessage } from "./messages.js";
 
 const $ = (id) => document.getElementById(id);
@@ -76,6 +77,9 @@ export function creerCarteJdr({ reglages, surReglage, surImporter, surMultipiste
   const niveaux = { micro: $("niveau-micro"), autres: $("niveau-autres") };
   const etatsNiveaux = { micro: $("niveau-micro-etat"), autres: $("niveau-autres-etat") };
   const taille = $("capture-taille");
+  const champMarqueur = $("champ-marqueur-capture");
+  const boutonMarqueur = $("bouton-marqueur-capture");
+  const marqueurInfo = $("marqueur-capture-info");
   const alerte = $("capture-alerte");
   const boutonsReprendre = { autres: $("bouton-reprendre-partage"), micro: $("bouton-reprendre-micro") };
   const boutonArreter = $("bouton-capture-arreter");
@@ -303,8 +307,11 @@ export function creerCarteJdr({ reglages, surReglage, surImporter, surMultipiste
           nombreAutres: choixAutres.value,
           source: choixSource.value,
           consentementLe: Date.now(),
+          marqueurs: [],
         },
       });
+      if (champMarqueur) champMarqueur.value = "";
+      if (marqueurInfo) marqueurInfo.textContent = "";
       $("niveau-micro-nom").textContent = nomJoueur;
     } catch (erreur) {
       console.error(erreur);
@@ -422,6 +429,28 @@ export function creerCarteJdr({ reglages, surReglage, surImporter, surMultipiste
     );
   }
 
+  function ajouterMarqueurCapture() {
+    if (!session?.fiche) return;
+    const libelle = (champMarqueur?.value || "").replace(/\s+/g, " ").trim().slice(0, 60) || "Moment clé";
+    const instant = session.duree;
+    if (!Array.isArray(session.fiche.marqueurs)) session.fiche.marqueurs = [];
+    session.fiche.marqueurs.push({ instant, libelle });
+    mettreAJourCapture(session.fiche).catch((e) => console.error(e));
+    if (champMarqueur) champMarqueur.value = "";
+    if (marqueurInfo) {
+      const n = session.fiche.marqueurs.length;
+      marqueurInfo.textContent = `✓ ${n} repère${n > 1 ? "s" : ""} posé${n > 1 ? "s" : ""} (${formaterHorodatage(instant)} · ${libelle})`;
+    }
+  }
+
+  boutonMarqueur?.addEventListener("click", ajouterMarqueurCapture);
+  champMarqueur?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      ajouterMarqueurCapture();
+    }
+  });
+
   // ----- Arrêter -----
   boutonArreter.addEventListener("click", async () => {
     const ok = await demanderConfirmation({
@@ -455,6 +484,11 @@ export function creerCarteJdr({ reglages, surReglage, surImporter, surMultipiste
   return {
     get enCours() {
       return Boolean(session);
+    },
+    definirNombreAutres(valeur) {
+      if (["auto", "1", "2", "3", "4", "5", "6", "7", "8"].includes(valeur)) {
+        choixAutres.value = valeur;
+      }
     },
     // Grise les boutons pendant une transcription
     activer(actif) {

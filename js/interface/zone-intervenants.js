@@ -113,6 +113,12 @@ export function creerZoneIntervenants({ intervenants, nombreVoix, analyseVoix, s
       surChangement({ intervenants: true });
     },
 
+    definirNombreVoix(valeur) {
+      if (["auto", "2", "3", "4", "5", "6", "7", "8"].includes(valeur)) {
+        choixNombre.value = valeur;
+      }
+    },
+
     // Grise les choix pendant un enregistrement ou une transcription
     activer(actif) {
       interrupteur.disabled = !actif;

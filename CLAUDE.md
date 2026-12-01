@@ -179,6 +179,14 @@ demande pas de nouvelle version.
     par les tours de parole (`decouperSelonTours`), `no_repeat_ngram_size: 6`,
     option « Décodage soigné » (`num_beams: 2`), lexique JDR / continuité via `<|startofprev|>`,
     mode micro groupe autour d'une table, et qualités « Précis + » et « Ultra (Ordinateur) ».
+- **Nouveautés v1.4.0** :
+  - Relance ciblée sur température (`0.25`) si un morceau Whisper boucle ou déraille (`estSortieSuspecte`),
+    corrections automatiques mémorisées (`analyserCorrections` / `appliquerCorrectionsAuto`),
+    badge « Voix simultanées » sur les chevauchements.
+  - Réécoute par phrase (`js/audio/lecteur-passage.js`, y compris par plage de blocs de 5 s sur captures JDR)
+    et bouton « Mémoriser cette voix » pour créer ou enrichir un profil vocal depuis un résultat.
+  - Import multipiste synchronisé (`js/capture/transcrire-multipiste.js`, 1 fichier par joueur : Craig/OBS/Audacity).
+  - Préréglages « Tables / Campagnes » (`js/stockage/tables.js`) et marqueurs « Moment clé » en direct.
 - **Mode JDR, capture en direct** (branche `capture-discord`, publiée aussi sur `main`) :
   ordinateur seulement (Chrome/Edge). `getDisplayMedia` (son du système ou d'un onglet ;
   l'image est imposée par Chrome mais ignorée) + `getUserMedia` (micro), réunis dans un

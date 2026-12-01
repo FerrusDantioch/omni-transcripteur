@@ -54,6 +54,7 @@ import {
 } from "../js/outils/edition-texte.js";
 import { fusionnerEmpreintes } from "../js/stockage/profils-voix.js";
 import { extensionPourMime } from "../js/audio/enregistreur.js";
+import { normaliserTable } from "../js/stockage/tables.js";
 import {
   formaterTempsSousTitre,
   preparerSousTitres,
@@ -679,6 +680,49 @@ describe("Exports sous-titres et formats (js/outils/export-texte.js)", () => {
     const txtSansHeure = enTexteBrut(exemple, { avecEntete: false, avecHorodatages: false });
     assert.ok(!txtSansHeure.includes("[00:00]"));
     assert.ok(txtSansHeure.startsWith("Marie : Bonjour à tous !"));
+  });
+
+  it("intègre les marqueurs Moment clé dans les exports .txt et .md sans modifier les exports sans marqueurs", () => {
+    const avecMarqueurs = {
+      ...exemple,
+      marqueurs: [{ instant: 3.1, libelle: "Arrivée du dragon" }],
+    };
+    const md = enMarkdown(avecMarqueurs, { avecHorodatages: true });
+    assert.ok(md.includes("## Moments clés"));
+    assert.ok(md.includes("- **00:03** — Arrivée du dragon"));
+    assert.ok(md.includes("> 📌 **00:03** — Arrivée du dragon"));
+
+    const txt = enTexteBrut(avecMarqueurs, { avecEntete: false, avecHorodatages: true });
+    assert.ok(txt.includes("[00:03] 📌 Arrivée du dragon"));
+  });
+});
+
+// ------------------------------------------------------------
+// 11. Préréglages de Tables / Campagnes (js/stockage/tables.js)
+// ------------------------------------------------------------
+describe("Tables / Campagnes (js/stockage/tables.js)", () => {
+  it("valide et nettoie la fiche d'une table et conserve les marqueurs importés", () => {
+    assert.equal(normaliserTable({ nom: "   " }), null);
+    const table = normaliserTable({
+      nom: "  Campagne du vendredi  ",
+      lexique: "Thorin, Elara",
+      correctionsAuto: "des 20 -> d20",
+      nombreVoix: "5",
+      nombreAutres: "4",
+      profilsIds: [1, "invalide", 3],
+    });
+    assert.equal(table.nom, "Campagne du vendredi");
+    assert.deepEqual(table.profilsIds, [1, 3]);
+    assert.equal(table.nombreVoix, "5");
+
+    const imp = normaliserTranscriptionImportee({
+      titre: "Session",
+      source: "multipiste",
+      phrases: [{ debut: 0, fin: 2, texte: "Bonjour !" }],
+      marqueurs: [{ instant: 12, libelle: " Combat " }],
+    });
+    assert.equal(imp.source, "multipiste");
+    assert.deepEqual(imp.marqueurs, [{ instant: 12, libelle: "Combat" }]);
   });
 });
 

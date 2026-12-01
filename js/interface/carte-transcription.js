@@ -37,12 +37,36 @@ export function creerCarteTranscription({
   const chrono = $("chrono");
   const microNiveau = $("micro-niveau");
   const microNiveauEtat = $("micro-niveau-etat");
+  const champMarqueur = $("champ-marqueur-micro");
+  const boutonMarqueur = $("bouton-marqueur-micro");
+  const marqueurInfo = $("marqueur-micro-info");
   const boutonPauseEnregistrement = $("bouton-pause-enregistrement");
   const traitementTexte = $("traitement-texte");
   const traitementBarre = $("traitement-barre");
   const traitementDetail = $("traitement-detail");
   const boutonArreterTranscription = $("bouton-arreter-transcription");
   const message = $("transcription-message");
+
+  let dureeActuelle = 0;
+  let marqueursEnCours = [];
+
+  function ajouterMarqueurMicro() {
+    const libelle = (champMarqueur?.value || "").replace(/\s+/g, " ").trim().slice(0, 60) || "Moment clé";
+    marqueursEnCours.push({ instant: dureeActuelle, libelle });
+    if (champMarqueur) champMarqueur.value = "";
+    if (marqueurInfo) {
+      const n = marqueursEnCours.length;
+      marqueurInfo.textContent = `✓ ${n} repère${n > 1 ? "s" : ""} posé${n > 1 ? "s" : ""} (${formaterHorodatage(dureeActuelle)} · ${libelle})`;
+    }
+  }
+
+  boutonMarqueur?.addEventListener("click", ajouterMarqueurMicro);
+  champMarqueur?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      ajouterMarqueurMicro();
+    }
+  });
 
   // Remplit la liste des langues
   for (const langue of LANGUES) {
@@ -107,6 +131,16 @@ export function creerCarteTranscription({
       return choixLangue.value;
     },
 
+    get marqueurs() {
+      return marqueursEnCours.map((m) => ({ ...m }));
+    },
+
+    reinitialiserMarqueurs() {
+      marqueursEnCours = [];
+      if (champMarqueur) champMarqueur.value = "";
+      if (marqueurInfo) marqueurInfo.textContent = "";
+    },
+
     // Active ou désactive les boutons selon que le modèle est prêt
     activer(pret) {
       boutonMicro.disabled = !pret;
@@ -121,6 +155,10 @@ export function creerCarteTranscription({
 
     afficherEnregistrement(peutMettreEnPause = false) {
       cacherMessage(message);
+      dureeActuelle = 0;
+      marqueursEnCours = [];
+      if (champMarqueur) champMarqueur.value = "";
+      if (marqueurInfo) marqueurInfo.textContent = "";
       chrono.textContent = "00:00";
       microNiveau.value = 0;
       microNiveauEtat.textContent = "En écoute…";
@@ -158,6 +196,7 @@ export function creerCarteTranscription({
     },
 
     majChrono(secondes) {
+      dureeActuelle = secondes;
       chrono.textContent = formaterHorodatage(secondes);
     },
 

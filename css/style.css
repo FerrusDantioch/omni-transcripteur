@@ -808,6 +808,70 @@ legend {
   color: var(--accent-texte);
 }
 
+/* ---------- Tables / Campagnes & Marqueurs ---------- */
+.barre-table {
+  margin-bottom: 0.9rem;
+}
+
+.barre-table__ligne,
+.zone-marqueur__ligne {
+  display: flex;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+
+.barre-table__ligne .liste-deroulante,
+.zone-marqueur__ligne .champ-texte {
+  margin-bottom: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.barre-table__ligne .bouton,
+.zone-marqueur__ligne .bouton {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.barre-table > p.petit,
+.zone-marqueur > p.petit {
+  margin: 0.3rem 0 0;
+}
+
+.zone-marqueur {
+  margin-bottom: 0.9rem;
+}
+
+.liste-marqueurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.pilule-marqueur {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--info-fond);
+  color: var(--info-texte);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.marqueur-inline {
+  margin: 0.75rem 0;
+  padding: 0.35rem 0.65rem;
+  border-left: 0.3rem solid var(--accent);
+  border-radius: 0.35rem;
+  background: var(--info-fond);
+  color: var(--info-texte);
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
 /* Indicateurs de niveau sonore (une barre par piste) */
 .niveau {
   margin-bottom: 0.75rem;
